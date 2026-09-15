@@ -1,4 +1,4 @@
-(* Abstract (Admitted) definition of a general type for 
+(* Abstract (opaque) definition of a general type for
     Identifiers and associated abstract values/operations *)
 From RocqCandy Require Export All.
 From RocqJSON Require Export JSON JSON_Error_Strings.
@@ -28,4 +28,3 @@ ref (Build_Jsonifiable _
  _).
 jsonifiable_hammer.
 Qed.
-  

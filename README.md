@@ -14,6 +14,10 @@ Follow the instructions on https://github.com/coq-community/templates to regener
 
 Specification for the Copland DSL for Attestation Protocols
 
+See [Ordered Provenance Type Systems](ORDERED_PROVENANCE.md) for the generic
+OPTS abstraction, its Copland adapter, and the independent build-pipeline
+example.
+
 ## Meta
 
 - Author(s):
@@ -48,6 +52,5 @@ cd copland-spec
 dune build
 dune install
 ```
-
 
 

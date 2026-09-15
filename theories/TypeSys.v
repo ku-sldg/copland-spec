@@ -397,7 +397,9 @@ Ltac2 Notation "normer" := (norm; ff).
 
 Module TestNormalizeEv.
 
-  Parameter G : GlobalContext.
+  Section WithGlobalContext.
+
+  Variable G : GlobalContext.
 
   Example test_normalize_ev1 : 
     normalize_ev G (left_evt (split_evt (nonce_evt 1) (nonce_evt 2))) = (nonce_evt 1).
@@ -445,6 +447,8 @@ Module TestNormalizeEv.
   Proof.
     ff.
   Qed.
+
+  End WithGlobalContext.
 End TestNormalizeEv.
 
 Definition Evidence_Equiv (G : GlobalContext) (e1 e2 : EvidenceT) : Prop :=
