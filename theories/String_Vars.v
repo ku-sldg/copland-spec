@@ -56,6 +56,7 @@ Definition aspc_name_constant : string := "ASPC".
 Definition sig_name_constant  : string := "SIG".
 Definition hsh_name_constant  : string := "HSH".
 Definition enc_name_constant  : string := "ENC".
+Definition prov_name_constant : string := "PROV".
 
 Definition evidencet_name_constant : string := "EvidenceT".
 

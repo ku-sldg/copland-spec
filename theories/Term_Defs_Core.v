@@ -102,6 +102,9 @@ Inductive EvidenceT :=
     HSH:     Hash primitive 
     APPR:    Appraisal primitive
     ENC q:   Encryption primitive using public key associated with place q.
+    PROV:    Provenance primitive: eight built-in measurements of the executing
+             CVM, its inputs and the ASP binaries dispatched so far (see
+             Built_In_Params.prov_slot_params)
 *)
 Inductive ASP :=
 | NULL: ASP
@@ -109,7 +112,8 @@ Inductive ASP :=
 | SIG: ASP
 | HSH: ASP
 | APPR : ASP
-| ENC: Plc -> ASP.
+| ENC: Plc -> ASP
+| PROV : ASP.
 
 Definition ASP_Type_Env `{DecEq ASP_ID} := Map ASP_ID EvSig.
 Definition ASP_Compat_MapT `{DecEq ASP_ID} := Map ASP_ID ASP_ID.

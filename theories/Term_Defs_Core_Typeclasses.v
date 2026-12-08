@@ -456,6 +456,7 @@ Definition ASP_to_JSON `{Stringifiable Plc, Jsonifiable ASP_ARGS} (t : ASP) : JS
   | ENC q => 
       constructor_to_JSON STR_ASP enc_name_constant 
         [(JSON_String (to_string q))]
+  | PROV => constructor_to_JSON STR_ASP prov_name_constant []
   end.
 
 Definition ASP_from_JSON_map `{Stringifiable Plc, Jsonifiable ASP_ARGS}: Map string (JSON -> (Result ASP string)) := 
@@ -479,7 +480,8 @@ Definition ASP_from_JSON_map `{Stringifiable Plc, Jsonifiable ASP_ARGS}: Map str
           n <- from_string n_js ;;
           res (ENC n)
         | _ => err err_str_json_parsing_failure_wrong_number_args
-        end))].
+        end));
+   (prov_name_constant, constructor_from_JSON STR_ASP (fun _ => res PROV))].
 
 Definition ASP_from_JSON `{Jsonifiable ASP_ARGS} (js : JSON) : Result ASP string :=
    from_JSON_gen STR_ASP ASP_from_JSON_map js.
@@ -495,7 +497,8 @@ try (unfold ASP_from_JSON, ASP_to_JSON, from_JSON_gen; ff;
   try (unfold null_name_constant in *);
   try (unfold sig_name_constant in *);
   try (unfold hsh_name_constant in *);
-  try (unfold enc_name_constant in *); ff).
+  try (unfold enc_name_constant in *);
+  try (unfold prov_name_constant in *); ff).
 - induction a; unfold constructor_from_JSON, constructor_body_from_JSON_gen; ff with u;
   unfold ASP_PARAMS_from_JSON in *; ff with u; jsonifiable_hammer.
 - unfold constructor_from_JSON, constructor_body_from_JSON_gen; ff with u;

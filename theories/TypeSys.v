@@ -620,6 +620,26 @@ Inductive evt_stack_denotation (G : GlobalContext)
 
 Ltac2 Notation "evter" := (ff with (eauto using evt_stack_denotation)).
 
+Lemma evt_stack_denotation_prov_evt : forall G p e n,
+  prov_types_ok G = true ->
+  evt_stack_denotation G e n ->
+  evt_stack_denotation G (prov_evt p e) (List.length prov_slot_params + n).
+Proof.
+  intros G p e n Hok Hd.
+  destruct (prov_types_ok_lookup G prov_self_aspid Hok) as [a1 [l1 H1]] > [ ltac1:(simpl; tauto) | ].
+  destruct (prov_types_ok_lookup G prov_version_aspid Hok) as [a2 [l2 H2]] > [ ltac1:(simpl; tauto) | ].
+  destruct (prov_types_ok_lookup G prov_input_aspid Hok) as [a3 [l3 H3]] > [ ltac1:(simpl; tauto) | ].
+  destruct (prov_types_ok_lookup G prov_asps_aspid Hok) as [a4 [l4 H4]] > [ ltac1:(simpl; tauto) | ].
+  destruct (prov_types_ok_lookup G prov_stack_aspid Hok) as [a5 [l5 H5]] > [ ltac1:(simpl; tauto) | ].
+  rewrite prov_evt_unfold.
+  change (List.length prov_slot_params + n) 
+    with (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + n)))))))).
+  unfold prov_self_params, prov_version_params, prov_manifest_params, 
+    prov_session_params, prov_term_params, prov_evidence_params, 
+    prov_asps_params, prov_stack_params.
+  repeat (eapply interp_asp_extend > [ eassumption | ]); exact Hd.
+Qed.
+
 Lemma evt_stack_denotation_proc_left : forall G e n,
   evt_stack_denotation G e n ->
   forall ep,
@@ -954,6 +974,9 @@ We outlaw NULL
     1 <= n -> (* cannot encrypt empty evidence *)
     (asp_types G) ![ enc_aspid ] = Some (ev_arrow (WRAP (exist _ 1 nlt)) attrs) ->
     typeof G p e (asp (ENC p')) (asp_evt p (enc_params p') e)
+| tc_prov : forall p e,
+    prov_types_ok G = true ->
+    typeof G p e (asp PROV) (prov_evt p e)
 | tc_extend_in_none : forall p e aid args attrs n nlt,
     (*  NOTE: We relax this requirement, you may take in nothing, in which case you are just strictly extending without input (in reality maybe you should be re-factoring you phrase, but this is technically possible and doesn't break anything, so we allow it)
     evt_stack_denotation G e 0 -> (* must have empty evidence as input *)
@@ -1057,6 +1080,18 @@ Inductive same_modulo_plc : EvidenceT -> EvidenceT -> Type :=
         (asp_evt p2 (asp_paramsC aid args2) e2).
 Local Hint Constructors same_modulo_plc : smp.
 Ltac2 Notation "smper" := (ff with (eauto with smp)).
+
+Lemma same_modulo_plc_prov_evt : forall p1 p2 e1 e2,
+  same_modulo_plc e1 e2 ->
+  same_modulo_plc (prov_evt p1 e1) (prov_evt p2 e2).
+Proof.
+  intros; rewrite prov_evt_unfold, prov_evt_unfold;
+  unfold prov_self_params, prov_version_params, prov_manifest_params, 
+    prov_session_params, prov_term_params, prov_evidence_params, 
+    prov_asps_params, prov_stack_params;
+  repeat (eapply smp_asp); eauto.
+Qed.
+Local Hint Resolve same_modulo_plc_prov_evt : smp.
 
 Lemma same_modulo_plc_proc_ev_left : forall e1 e2 ep,
   same_modulo_plc e1 e2 ->
@@ -1335,6 +1370,9 @@ Proof.
         try (eapply same_modulo_plc_denotation_same); ff
         | eauto using same_modulo_plc 
       ].
+    * invc H.
+      eexists.
+      split > [ eapply tc_prov; eauto | eauto using same_modulo_plc_prov_evt ].
   - invc H; ff.
     find_eapply_lem_hyp IHt; ff.
     destruct X as [e2' [HTy Hsp]].
@@ -1478,7 +1516,7 @@ Proof.
   ff.
   generalizeEverythingElse t.
   induction t; ff.
-  - destruct a; try (invc X0; evter; fail).
+  - destruct a > [ invc X0; evter | | invc X0; evter | invc X0; evter | | invc X0; evter | ].
     + invc X0; evter.
       destruct fwd; try (destruct n1); evter.
     + eapply typeof_appr_preserves_wf_EvT in X0 > [
@@ -1486,6 +1524,7 @@ Proof.
         |
         eapply evt_stack_denotation_impl_wf_EvT; evter
       ].
+    + invc X0. eexists. eapply evt_stack_denotation_prov_evt; eauto.
   - invc X0; evter.
   - invc X0; find_eapply_lem_hyp IHt1; ff.
     destruct X; ff.
@@ -1508,6 +1547,28 @@ Inductive sigT_P (A:Type) (PT : A -> Type) (QP : A -> Prop) : Type :=
     existT_P : forall x:A, PT x -> QP x -> sigT_P A PT QP.
 
 (* Helper Lemma: Typeof respects normalization equivalence *)
+(** [normalize_ev] only inspects the normal form of what sits below an
+    [asp_evt], so equal normal forms below give equal normal forms above. *)
+Lemma normalize_ev_asp_evt_proper : forall G p ps e1 e2,
+  normalize_ev G e1 = normalize_ev G e2 ->
+  normalize_ev G (asp_evt p ps e1) = normalize_ev G (asp_evt p ps e2).
+Proof.
+  intros G p ps e1 e2 Heq.
+  destruct ps.
+  ltac1:(simp normalize_ev).
+  rewrite Heq.
+  reflexivity.
+Qed.
+
+Lemma normalize_ev_prov_evt_proper : forall G p e1 e2,
+  normalize_ev G e1 = normalize_ev G e2 ->
+  normalize_ev G (prov_evt p e1) = normalize_ev G (prov_evt p e2).
+Proof.
+  intros G p e1 e2 Heq.
+  rewrite prov_evt_unfold, prov_evt_unfold.
+  repeat (eapply normalize_ev_asp_evt_proper).
+  exact Heq.
+Qed.
 Lemma typeof_norm_proper : forall G p e1 e2 t e1',
   normalize_ev G e1 = normalize_ev G e2 ->
   typeof G p e1 t e1' ->
@@ -1516,11 +1577,17 @@ Proof.
   intros G p e1 e2 t e1' Heq Hty.
   ltac1:(generalize dependent e2).
   induction Hty; intros e_input Heq_input;
-  try (
-    eexists > [
-      econstructor; ff with l; eapply evt_stack_denotation_transfer; ff
-    | ff with u, (norm)
-  ]; fail).
+  try (lazy_match! goal with
+    | [ |- sigT_P _ (fun _ => typeof _ _ _ (asp PROV) _) _ ] => ()
+    | [ |- _ ] =>
+      eexists > [
+        econstructor; ff with l; eapply evt_stack_denotation_transfer; ff
+      | ff with u, (norm)
+      ]; fail
+    end).
+
+  - (* tc_prov *)
+    eexists > [ eapply tc_prov; eauto | eapply normalize_ev_prov_evt_proper; eauto ].
   
   (* Case: Operator Rules *)
   - (* tc_att *)
@@ -1959,12 +2026,23 @@ Proof.
     repeat (find_eapply_lem_hyp str_provenance_monotonic); ff with l; fail).
 Qed.
 
+Lemma str_provenance_prov_evt : forall G p e,
+  str_provenance G e (prov_evt p e).
+Proof.
+  intros; rewrite prov_evt_unfold;
+  unfold prov_self_params, prov_version_params, prov_manifest_params, 
+    prov_session_params, prov_term_params, prov_evidence_params, 
+    prov_asps_params, prov_stack_params;
+  repeat (eapply str_prov_asp); eapply str_prov_refl.
+Qed.
+
 Theorem typecheck_preserves_str_provenance : forall G t p e e',
   typeof G p e t e' ->
   str_provenance G e e'.
 Proof.
   intros.
   induction X; eauto using str_provenance.
+  - (* tc_prov *) eapply str_provenance_prov_evt.
   - eapply str_provenance_trans; ff.
   - destruct ep; ff;
     eapply str_provenance_trans; ff;
@@ -2032,6 +2110,17 @@ Proof.
   induction outer; ff; congruence.
 Qed.
 
+(** The context a [PROV] wraps its input in: its eight slots, outermost
+    (last executed) first. *)
+Definition prov_ctx (p : Plc) : EvContext :=
+  fold_right (fun par c => Ctx_Asp p par c) Hole (rev prov_slot_params).
+
+Lemma plug_prov_ctx : forall p e,
+  plug (prov_ctx p) e = prov_evt p e.
+Proof.
+  intros; rewrite prov_evt_unfold; reflexivity.
+Qed.
+
 Definition ordered_provenance (e e' : EvidenceT) := 
   { c : EvContext | plug c e = e' }.
 
@@ -2046,6 +2135,7 @@ Proof.
   - exists (Ctx_Asp p sig_params Hole); reflexivity.
   - exists (Ctx_Asp p hsh_params Hole); reflexivity.
   - exists (Ctx_Asp p (enc_params p') Hole); reflexivity.
+  - (* tc_prov *) exists (prov_ctx p); eapply plug_prov_ctx.
   - exists (Ctx_Asp p (asp_paramsC aid args) Hole); reflexivity.
   - exists (Ctx_Asp p (asp_paramsC aid args) Hole); reflexivity.
   - exists (Ctx_Asp p (asp_paramsC aid args) Hole); reflexivity.
@@ -2174,6 +2264,16 @@ Proof.
 Qed.
 Local Hint Resolve provenance_trans : prov.
 
+Lemma provenance_prov_evt : forall G p e,
+  provenance G e (prov_evt p e).
+Proof.
+  intros; rewrite prov_evt_unfold;
+  unfold prov_self_params, prov_version_params, prov_manifest_params, 
+    prov_session_params, prov_term_params, prov_evidence_params, 
+    prov_asps_params, prov_stack_params;
+  repeat (eapply prov_asp); eapply prov_refl.
+Qed.
+
 Example normalize_provenance :
   provenance (Build_GlobalContext _ [] []) (split_evt (nonce_evt 1) (nonce_evt 3)) 
     (split_evt (left_evt (split_evt (nonce_evt 1) (nonce_evt 2))) (nonce_evt 3)).
@@ -2249,6 +2349,7 @@ Proof.
       induction H; try congruence; prover.
       eapply prov_asp; prover.
     * invc H; eapply prov_asp; prover.
+    * invc H; eapply provenance_prov_evt.
   - invc H. ff.
   - invc H; ff with a;
     find_eapply_lem_hyp provenance_trans; ff.
@@ -2549,6 +2650,7 @@ Equations? typeof_fix (G : GlobalContext) (p : Plc) (t : Term) (e : EvidenceT)
   typeof_fix G p (asp SIG) e := _;
   typeof_fix G p (asp HSH) e := _;
   typeof_fix G p (asp (ENC p')) e := _;
+  typeof_fix G p (asp PROV) e := _;
   typeof_fix G p (asp (ASPC (asp_paramsC aid args))) e := _;
   typeof_fix G p (att q t) e := 
     match typeof_fix G q t e with
@@ -2586,6 +2688,16 @@ Equations? typeof_fix (G : GlobalContext) (p : Plc) (t : Term) (e : EvidenceT)
     | _, inright Hnty2 => inright (fun e2 Htyp => _)
     end.
 Proof.
+  (* PROV: decided by the boolean check on the context; kept away from the
+     generic automation below, which does not terminate on this goal. *)
+  all: try (lazy_match! goal with
+    | [ |- context [ asp PROV ] ] =>
+      destruct (prov_types_ok G) eqn:Hok > [
+        left; eexists; eapply tc_prov; exact Hok
+      | right; intros e' Htyp; invc Htyp; congruence
+      ]
+    | [ |- _ ] => fail
+    end).
   all: try (ff with l; fail).
   all: try (invc Htyp; ff; fail).
   - destruct ((asp_types G) ![ aid ]) eqn:?;

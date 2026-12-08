@@ -163,6 +163,63 @@ Module Testing.
   Qed.
 End Testing.
 
+(** * PROV
+
+    The provenance primitive wraps the evidence in its eight built-in slots,
+    in the execution order of [prov_slot_params]: the first slot executed is
+    innermost, the last is outermost. *)
+Definition prov_evt (p : Plc) (e : EvidenceT) : EvidenceT :=
+  fold_left (fun acc par => asp_evt p par acc) prov_slot_params e.
+
+(** The unfolded shape, for proofs that need it. [prov_evt] is opaque to
+    [simpl] and friends below: left transparent, the eight nested nodes
+    make generic automation over typing derivations blow up. *)
+Lemma prov_evt_unfold : forall p e,
+  prov_evt p e = 
+    asp_evt p prov_stack_params (asp_evt p prov_asps_params 
+    (asp_evt p prov_evidence_params (asp_evt p prov_term_params 
+    (asp_evt p prov_session_params (asp_evt p prov_manifest_params 
+    (asp_evt p prov_version_params (asp_evt p prov_self_params e))))))).
+Proof. reflexivity. Qed.
+Global Opaque prov_evt.
+
+(** Whether a context types every built-in [prov:*] id as a pure one-value
+    measurement ([EXTEND 1], [InNone]). Decidable, so the type checker can
+    use it directly. *)
+Definition prov_evsig_ok (s : EvSig) : bool :=
+  match s with
+  | ev_arrow (EXTEND (exist _ n _) InNone) _ => Nat.eqb n 1
+  | _ => false
+  end.
+
+Definition prov_types_ok `{DecEq ASP_ID} (G : GlobalContext) : bool :=
+  forallb (fun aid => 
+    match (asp_types G) ![ aid ] with
+    | Some s => prov_evsig_ok s
+    | None => false
+    end) prov_aspids.
+
+(** [PROV]'s eight slots are each typed [EXTEND 1] when [prov_types_ok] holds. *)
+Lemma prov_types_ok_lookup : forall G aid,
+  prov_types_ok G = true ->
+  In aid prov_aspids ->
+  { attrs & { nlt & (asp_types G) ![ aid ] = Some (ev_arrow (EXTEND (exist _ 1 nlt) InNone) attrs) } }.
+Proof.
+  intros G aid Hok Hin.
+  unfold prov_types_ok in Hok.
+  rewrite forallb_forall in Hok.
+  specialize (Hok aid Hin).
+  destruct ((asp_types G) ![ aid ]) as [[fwd attrs] |] eqn:Hl; try discriminate.
+  destruct fwd as [| | | [n nlt] isig]; try discriminate.
+  destruct isig; try discriminate.
+  simpl in Hok. apply Nat.eqb_eq in Hok. subst.
+  exists attrs; exists nlt; reflexivity.
+Qed.
+
+(* Opaque for the same reason as [prov_evt]: automation that breaks every
+   [match] in a hypothesis would otherwise explode on the five lookups. *)
+Global Opaque prov_types_ok.
+
 (** Helper function for EvidenceT type reference semantics *)
 Definition eval_asp `{DecEq ASP_ID} (G : GlobalContext) (a : ASP) 
     (p : Plc) (e : EvidenceT) : Result EvidenceT string :=
@@ -175,6 +232,7 @@ Definition eval_asp `{DecEq ASP_ID} (G : GlobalContext) (a : ASP)
   | SIG => res (asp_evt p sig_params e)
   | HSH => res (asp_evt p hsh_params e)
   | ENC q => res (asp_evt p (enc_params q) e)
+  | PROV => res (prov_evt p e)
   end.
 
 (** EvidenceT Type denotational reference semantics.
@@ -312,6 +370,7 @@ Fixpoint events_size `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : Evidence
   | asp a => 
     match a with
     | APPR => appr_events_size G e (* appraisal does # of events based on ev type *)
+    | PROV => res (List.length prov_slot_params) (* one event per slot *)
     | _ => res 1 (* all other ASPs do 1 event for meas *)
     end
   | att p' t1 => 
@@ -506,6 +565,18 @@ Proof.
   eapply appr_events'_size_works; ff.
 Qed.
 
+(** One [umeas] per slot, numbered from [i], each carrying the evidence as
+    it stood before that slot. *)
+Fixpoint prov_events' (p : Plc) (pars : list ASP_PARAMS) (e : EvidenceT) (i : nat) 
+    : list Ev :=
+  match pars with
+  | [] => []
+  | par :: rest => umeas i p par e :: prov_events' p rest (asp_evt p par e) (i + 1)
+  end.
+
+Definition prov_events (p : Plc) (e : EvidenceT) (i : nat) : list Ev :=
+  prov_events' p prov_slot_params e i.
+
 Definition asp_events `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : EvidenceT) 
     (a : ASP) (i : nat) : Result (list Ev) string :=
   match a with
@@ -515,6 +586,7 @@ Definition asp_events `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : Evidenc
   | SIG => res ([umeas i p sig_params e])
   | HSH => res ([umeas i p hsh_params e])
   | ENC q => res ([umeas i p (enc_params q) e])
+  | PROV => res (prov_events p e i)
   end.
 
 Lemma asp_appr_events_size_works : forall G p e i evs,
