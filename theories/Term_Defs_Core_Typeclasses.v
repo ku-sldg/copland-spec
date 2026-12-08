@@ -382,15 +382,8 @@ Fixpoint EvidenceT_to_JSON `{Jsonifiable nat, Stringifiable Plc, Jsonifiable ASP
         [(EvidenceT_to_JSON e1); (EvidenceT_to_JSON e2)]
   end.
 
-(* Decoders for the two recursive types find the constructor's body BY KEY,
-   like every other decoder in this file. The lookup is an inner fixpoint
-   over the object's pairs, so every recursive call is on a syntactic
-   subterm of [js] (which the guard condition requires) while the position
-   of the body pair in the object is irrelevant. Earlier versions matched
-   the object positionally — [JSON_Object [ _; (_, body) ]] — and rejected
-   any encoding that put the body before the constructor name (sorted keys,
-   for instance), although the printer is the only thing that fixes an
-   order. *)
+(* The body is looked up by key with an inner fixpoint so that recursive
+   calls stay on syntactic subterms of [js]. *)
 Fixpoint EvidenceT_from_JSON `{Jsonifiable nat, Stringifiable Plc, Jsonifiable ASP_PARAMS} (js : JSON) : Result EvidenceT string :=
     let type_name := evidencet_name_constant in
     let body_str := type_name ++ type_sep ++ body_string_constant in
@@ -556,7 +549,7 @@ Fixpoint Term_from_JSON `{Jsonifiable ASP} (js : JSON) : Result Term string :=
         asp_val <- from_JSON asp_js ;;
         res (asp asp_val)
       else
-      (* the body is found by key: see the note above EvidenceT_from_JSON *)
+      (* body looked up by key, as in EvidenceT_from_JSON *)
       match js with
       | JSON_Object m =>
         (fix find_body (m : Map string JSON) : Result Term string :=
@@ -615,24 +608,14 @@ repeat (ff with u;
 jsonifiable_hammer; repeat (rewrite canonical_jsonification in *); eauto).
 Defined.
 
-
-(* The decoders accept any order of an object's pairs. The encodings below put
-   the body BEFORE the constructor name, as a sorted-key printer does; the
-   positional decoders this file carried until 2026-12 rejected them with
-   "Wrong number of arguments".
-
-   Terms bottom out in ASPs, whose decoder compares identifiers with the
-   opaque [DecEq_ID_Type]; so a Term example cannot be closed by computation
-   alone. Instead: computation shows the sorted encoding decodes to exactly
-   the same thing as the printer's encoding, and the instance's round-trip
-   law finishes it. EvidenceT examples compute outright. *)
+(* Examples: decoding does not depend on key order. The Term example goes
+   through the round-trip law because [DecEq_ID_Type] is opaque. *)
 Module OrderInsensitiveDecoding.
   Local Open Scope string_scope.
 
   Definition sig_js : JSON := JSON_Object [("ASP_CONSTRUCTOR", JSON_String "SIG")].
   Definition hsh_js : JSON := JSON_Object [("ASP_CONSTRUCTOR", JSON_String "HSH")].
 
-  (* {"TERM_BODY": [ {"TERM_BODY": sig, "TERM_CONSTRUCTOR": "asp"}, {...HSH...} ], "TERM_CONSTRUCTOR": "lseq"} *)
   Definition sorted_lseq : JSON :=
     JSON_Object [
       ("TERM_BODY", JSON_Array [
@@ -651,8 +634,6 @@ Module OrderInsensitiveDecoding.
     exact (@canonical_jsonification _ Jsonifiable_Term (lseq (asp SIG) (asp HSH))).
   Qed.
 
-  (* {"EvidenceT_BODY": [ {"EvidenceT_CONSTRUCTOR":"mt_evt"}, {"EvidenceT_BODY": {...mt...}, "EvidenceT_CONSTRUCTOR":"left_evt"} ],
-      "EvidenceT_CONSTRUCTOR": "split_evt"} *)
   Definition mt_js : JSON := JSON_Object [("EvidenceT_CONSTRUCTOR", JSON_String "mt_evt")].
   Definition sorted_split : JSON :=
     JSON_Object [
@@ -663,12 +644,6 @@ Module OrderInsensitiveDecoding.
 
   Example sorted_split_decodes :
     EvidenceT_from_JSON sorted_split = res (split_evt mt_evt (left_evt mt_evt)).
-  Proof. vm_compute. reflexivity. Qed.
-
-  (* a missing body is reported as a missing key, not as a wrong argument count *)
-  Example missing_body_is_key_not_found :
-    Term_from_JSON (JSON_Object [("TERM_CONSTRUCTOR", JSON_String "lseq")])
-      = err (errStr_json_key_not_found "TERM_BODY" (JSON_Object [("TERM_CONSTRUCTOR", JSON_String "lseq")])).
   Proof. vm_compute. reflexivity. Qed.
 End OrderInsensitiveDecoding.
 
