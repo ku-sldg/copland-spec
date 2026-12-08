@@ -382,66 +382,58 @@ Fixpoint EvidenceT_to_JSON `{Jsonifiable nat, Stringifiable Plc, Jsonifiable ASP
         [(EvidenceT_to_JSON e1); (EvidenceT_to_JSON e2)]
   end.
 
+(* The body is looked up by key with an inner fixpoint so that recursive
+   calls stay on syntactic subterms of [js]. *)
 Fixpoint EvidenceT_from_JSON `{Jsonifiable nat, Stringifiable Plc, Jsonifiable ASP_PARAMS} (js : JSON) : Result EvidenceT string :=
     let type_name := evidencet_name_constant in
+    let body_str := type_name ++ type_sep ++ body_string_constant in
     match (JSON_get_Object (type_name ++ type_sep ++ type_string_constant) js) with
     | res (JSON_String cons_name) =>
       if (String.eqb cons_name mt_name_constant) 
       then res mt_evt
-      else if (String.eqb cons_name nonce_evt_name_constant) 
-      then match js with
-          | JSON_Object [
-              _;
-              (_, n_js)
-            ] =>
-              n_js <- from_JSON n_js ;;
-              res (nonce_evt n_js)
-          | _ => err err_str_json_parsing_failure_wrong_number_args
-          end
-      else if (String.eqb cons_name asp_evt_name_constant) 
-      then match js with
-          | JSON_Object [
-              _;
-              (_, JSON_Array [ JSON_String plc; asp_par; ev' ])
-            ] =>
-              plc <- from_string plc ;;
-              asp_par <- from_JSON asp_par ;;
-              ev' <- EvidenceT_from_JSON ev' ;;
-              res (asp_evt plc asp_par ev')
-          | _ => err err_str_json_parsing_failure_wrong_number_args
-          end 
-      else if (String.eqb cons_name left_evt_name_constant)
-      then match js with
-          | JSON_Object [
-              _;
-              (_, ev')
-           ] =>
-              ev' <- EvidenceT_from_JSON ev' ;;
-              res (left_evt ev')
-          | _ => err err_str_json_parsing_failure_wrong_number_args
-          end 
-      else if (String.eqb cons_name right_evt_name_constant)
-      then match js with
-          | JSON_Object [
-              _;
-              (_, ev')
-           ] =>
-              ev' <- EvidenceT_from_JSON ev' ;;
-              res (right_evt ev')
-          | _ => err err_str_json_parsing_failure_wrong_number_args
-          end 
-      else if (String.eqb cons_name split_evt_name_constant) 
-      then match js with
-          | JSON_Object [
-              _;
-              (_, JSON_Array [ ev1; ev2 ])
-           ] =>
-              ev1 <- EvidenceT_from_JSON ev1 ;;
-              ev2 <- EvidenceT_from_JSON ev2 ;;
-              res (split_evt ev1 ev2)
-          | _ => err err_str_json_parsing_failure_wrong_number_args
-          end 
-      else err err_str_json_invalid_constructor_name
+      else
+      match js with
+      | JSON_Object m =>
+        (fix find_body (m : Map string JSON) : Result EvidenceT string :=
+          match m with
+          | [] => err (errStr_json_key_not_found body_str js)
+          | (k, v) :: rest =>
+            if (String.eqb k body_str)
+            then
+              if (String.eqb cons_name nonce_evt_name_constant) 
+              then
+                n_js <- from_JSON v ;;
+                res (nonce_evt n_js)
+              else if (String.eqb cons_name asp_evt_name_constant) 
+              then match v with
+                | JSON_Array [ JSON_String plc; asp_par; ev' ] =>
+                    plc <- from_string plc ;;
+                    asp_par <- from_JSON asp_par ;;
+                    ev' <- EvidenceT_from_JSON ev' ;;
+                    res (asp_evt plc asp_par ev')
+                | _ => err err_str_json_parsing_failure_wrong_number_args
+                end 
+              else if (String.eqb cons_name left_evt_name_constant)
+              then
+                ev' <- EvidenceT_from_JSON v ;;
+                res (left_evt ev')
+              else if (String.eqb cons_name right_evt_name_constant)
+              then
+                ev' <- EvidenceT_from_JSON v ;;
+                res (right_evt ev')
+              else if (String.eqb cons_name split_evt_name_constant) 
+              then match v with
+                | JSON_Array [ ev1; ev2 ] =>
+                    ev1 <- EvidenceT_from_JSON ev1 ;;
+                    ev2 <- EvidenceT_from_JSON ev2 ;;
+                    res (split_evt ev1 ev2)
+                | _ => err err_str_json_parsing_failure_wrong_number_args
+                end 
+              else err err_str_json_invalid_constructor_name
+            else find_body rest
+          end) m
+      | _ => err err_str_json_parsing_failure_wrong_number_args
+      end
     | res _ => err err_str_json_no_constructor_name_string
     | err e => err e
     end.
@@ -556,53 +548,55 @@ Fixpoint Term_from_JSON `{Jsonifiable ASP} (js : JSON) : Result Term string :=
         asp_js <- (JSON_get_Object body_str js) ;;
         asp_val <- from_JSON asp_js ;;
         res (asp asp_val)
-      else if (String.eqb cons_name att_name_constant) 
-      then match js with
-        | (JSON_Object [
-            _;
-            (_, JSON_Array [JSON_String plc; term'])
-          ]) =>
-            plc_val <- from_string plc ;;
-            term_val <- (Term_from_JSON term') ;;
-            res (att plc_val term_val)
-        | _ => err err_str_json_parsing_failure_wrong_number_args
-        end
-      else if (String.eqb cons_name lseq_name_constant) 
-      then match js with
-        | JSON_Object [
-            _;
-            (_, JSON_Array [ term1; term2 ])
-         ] =>
-            term1_val <- (Term_from_JSON term1) ;;
-            term2_val <- (Term_from_JSON term2) ;;
-            res (lseq term1_val term2_val)
-        | _ => err err_str_json_parsing_failure_wrong_number_args
-        end
-      else if (String.eqb cons_name bseq_name_constant) 
-      then match js with
-        | JSON_Object [
-            _;
-            (_, JSON_Array [ ev; term1; term2 ])
-          ] =>
-            ep_val <- from_JSON ev ;;
-            term1_val <- (Term_from_JSON term1) ;;
-            term2_val <- (Term_from_JSON term2) ;;
-            res (bseq ep_val term1_val term2_val)
-        | _ => err err_str_json_parsing_failure_wrong_number_args
-        end
-      else if (String.eqb cons_name bpar_name_constant) 
-      then match js with
-        | JSON_Object [
-            _;
-            (_, JSON_Array [ ev; term1; term2 ])
-         ] =>
-            ep_val <- from_JSON ev ;;
-            term1_val <- (Term_from_JSON term1) ;;
-            term2_val <- (Term_from_JSON term2) ;;
-            res (bpar ep_val term1_val term2_val)
-        | _ => err err_str_json_parsing_failure_wrong_number_args
-        end
-      else err err_str_json_invalid_constructor_name
+      else
+      (* body looked up by key, as in EvidenceT_from_JSON *)
+      match js with
+      | JSON_Object m =>
+        (fix find_body (m : Map string JSON) : Result Term string :=
+          match m with
+          | [] => err (errStr_json_key_not_found body_str js)
+          | (k, v) :: rest =>
+            if (String.eqb k body_str)
+            then
+              if (String.eqb cons_name att_name_constant) 
+              then match v with
+                | JSON_Array [JSON_String plc; term'] =>
+                    plc_val <- from_string plc ;;
+                    term_val <- (Term_from_JSON term') ;;
+                    res (att plc_val term_val)
+                | _ => err err_str_json_parsing_failure_wrong_number_args
+                end
+              else if (String.eqb cons_name lseq_name_constant) 
+              then match v with
+                | JSON_Array [ term1; term2 ] =>
+                    term1_val <- (Term_from_JSON term1) ;;
+                    term2_val <- (Term_from_JSON term2) ;;
+                    res (lseq term1_val term2_val)
+                | _ => err err_str_json_parsing_failure_wrong_number_args
+                end
+              else if (String.eqb cons_name bseq_name_constant) 
+              then match v with
+                | JSON_Array [ ev; term1; term2 ] =>
+                    ep_val <- from_JSON ev ;;
+                    term1_val <- (Term_from_JSON term1) ;;
+                    term2_val <- (Term_from_JSON term2) ;;
+                    res (bseq ep_val term1_val term2_val)
+                | _ => err err_str_json_parsing_failure_wrong_number_args
+                end
+              else if (String.eqb cons_name bpar_name_constant) 
+              then match v with
+                | JSON_Array [ ev; term1; term2 ] =>
+                    ep_val <- from_JSON ev ;;
+                    term1_val <- (Term_from_JSON term1) ;;
+                    term2_val <- (Term_from_JSON term2) ;;
+                    res (bpar ep_val term1_val term2_val)
+                | _ => err err_str_json_parsing_failure_wrong_number_args
+                end
+              else err err_str_json_invalid_constructor_name
+            else find_body rest
+          end) m
+      | _ => err err_str_json_parsing_failure_wrong_number_args
+      end
     | res _ => err err_str_json_invalid_constructor_name
     | err e => err e
     end.
@@ -613,6 +607,45 @@ induction a;
 repeat (ff with u;
 jsonifiable_hammer; repeat (rewrite canonical_jsonification in *); eauto).
 Defined.
+
+(* Examples: decoding does not depend on key order. The Term example goes
+   through the round-trip law because [DecEq_ID_Type] is opaque. *)
+Module OrderInsensitiveDecoding.
+  Local Open Scope string_scope.
+
+  Definition sig_js : JSON := JSON_Object [("ASP_CONSTRUCTOR", JSON_String "SIG")].
+  Definition hsh_js : JSON := JSON_Object [("ASP_CONSTRUCTOR", JSON_String "HSH")].
+
+  Definition sorted_lseq : JSON :=
+    JSON_Object [
+      ("TERM_BODY", JSON_Array [
+        JSON_Object [("TERM_BODY", sig_js); ("TERM_CONSTRUCTOR", JSON_String "asp")];
+        JSON_Object [("TERM_BODY", hsh_js); ("TERM_CONSTRUCTOR", JSON_String "asp")]]);
+      ("TERM_CONSTRUCTOR", JSON_String "lseq")].
+
+  Example sorted_lseq_decodes_as_printed :
+    Term_from_JSON sorted_lseq = Term_from_JSON (Term_to_JSON (lseq (asp SIG) (asp HSH))).
+  Proof. vm_compute. reflexivity. Qed.
+
+  Example sorted_lseq_decodes :
+    Term_from_JSON sorted_lseq = res (lseq (asp SIG) (asp HSH)).
+  Proof.
+    rewrite sorted_lseq_decodes_as_printed.
+    exact (@canonical_jsonification _ Jsonifiable_Term (lseq (asp SIG) (asp HSH))).
+  Qed.
+
+  Definition mt_js : JSON := JSON_Object [("EvidenceT_CONSTRUCTOR", JSON_String "mt_evt")].
+  Definition sorted_split : JSON :=
+    JSON_Object [
+      ("EvidenceT_BODY", JSON_Array [
+        mt_js;
+        JSON_Object [("EvidenceT_BODY", mt_js); ("EvidenceT_CONSTRUCTOR", JSON_String "left_evt")]]);
+      ("EvidenceT_CONSTRUCTOR", JSON_String "split_evt")].
+
+  Example sorted_split_decodes :
+    EvidenceT_from_JSON sorted_split = res (split_evt mt_evt (left_evt mt_evt)).
+  Proof. vm_compute. reflexivity. Qed.
+End OrderInsensitiveDecoding.
 
 Global Instance Jsonifiable_RawEv : Jsonifiable RawEv. 
   eapply Build_Jsonifiable with (to_JSON := (fun ev => 
