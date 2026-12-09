@@ -1,4 +1,4 @@
-(* Canonical JSON printing: object keys sorted, recursively. The PROV input
+(* Canonical JSON printing: object keys sorted, recursively. The prov input
    digests are computed over this form, so the same parsed value always
    prints to the same bytes. *)
 From RocqCandy Require Import All.
@@ -157,16 +157,16 @@ Module Testing.
     @JSON_canonical_string _ _ Stringifiable_string unsorted = "{ ""a"": ""x"", ""b"": [{ ""y"": ""s"", ""z"": true }] }".
   Proof. vm_compute. reflexivity. Qed.
 
-  (* The canonical printing of a term parses back, as the PROV input blobs require. *)
+  (* The canonical printing of a term parses back, as the prov input blobs require. *)
   Example canonical_term_decodes :
-    Term_from_JSON (JSON_canonicalize (Term_to_JSON (lseq (asp PROV) (asp SIG))))
-    = res (lseq (asp PROV) (asp SIG)).
+    Term_from_JSON (JSON_canonicalize (Term_to_JSON (prov (lseq (asp HSH) (asp SIG)))))
+    = res (prov (lseq (asp HSH) (asp SIG))).
   Proof.
-    assert (Term_from_JSON (JSON_canonicalize (Term_to_JSON (lseq (asp PROV) (asp SIG))))
-            = Term_from_JSON (Term_to_JSON (lseq (asp PROV) (asp SIG)))) as Heq
+    assert (Term_from_JSON (JSON_canonicalize (Term_to_JSON (prov (lseq (asp HSH) (asp SIG)))))
+            = Term_from_JSON (Term_to_JSON (prov (lseq (asp HSH) (asp SIG))))) as Heq
       by (vm_compute; reflexivity).
     rewrite Heq.
-    exact (@canonical_jsonification _ Jsonifiable_Term (lseq (asp PROV) (asp SIG))).
+    exact (@canonical_jsonification _ Jsonifiable_Term (prov (lseq (asp HSH) (asp SIG)))).
   Qed.
 End Testing.
 

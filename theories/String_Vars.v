@@ -56,7 +56,6 @@ Definition aspc_name_constant : string := "ASPC".
 Definition sig_name_constant  : string := "SIG".
 Definition hsh_name_constant  : string := "HSH".
 Definition enc_name_constant  : string := "ENC".
-Definition prov_name_constant : string := "PROV".
 
 Definition evidencet_name_constant : string := "EvidenceT".
 
@@ -68,6 +67,7 @@ Definition att_name_constant  : string := "att".
 Definition lseq_name_constant : string := "lseq".
 Definition bseq_name_constant : string := "bseq".
 Definition bpar_name_constant : string := "bpar".
+Definition prov_name_constant : string := "prov".
 
 Definition rawev_name_constant : string := "RawEv".
 

@@ -136,3 +136,4 @@ Definition err_str_split_evidence_not_split := "Error in appraisal procedure com
 Definition err_str_json_attr_unrecognized := "JSON: Attribute unrecognized in JSON object".
 Opaque err_str_json_attr_unrecognized.
 
+Definition errStr_prov_unelaborated := "prov term reached the core semantics unelaborated".

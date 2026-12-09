@@ -163,20 +163,6 @@ Module Testing.
   Qed.
 End Testing.
 
-(** [PROV] wraps the evidence in its eight slots, first executed innermost. *)
-Definition prov_evt (p : Plc) (e : EvidenceT) : EvidenceT :=
-  fold_left (fun acc par => asp_evt p par acc) prov_slot_params e.
-
-(* Opaque below: transparent, the eight nested nodes blow up generic automation. *)
-Lemma prov_evt_unfold : forall p e,
-  prov_evt p e = 
-    asp_evt p prov_stack_params (asp_evt p prov_asps_params 
-    (asp_evt p prov_evidence_params (asp_evt p prov_term_params 
-    (asp_evt p prov_session_params (asp_evt p prov_manifest_params 
-    (asp_evt p prov_version_params (asp_evt p prov_self_params e))))))).
-Proof. reflexivity. Qed.
-Global Opaque prov_evt.
-
 (** Helper function for EvidenceT type reference semantics *)
 Definition eval_asp `{DecEq ASP_ID} (G : GlobalContext) (a : ASP) 
     (p : Plc) (e : EvidenceT) : Result EvidenceT string :=
@@ -189,7 +175,6 @@ Definition eval_asp `{DecEq ASP_ID} (G : GlobalContext) (a : ASP)
   | SIG => res (asp_evt p sig_params e)
   | HSH => res (asp_evt p hsh_params e)
   | ENC q => res (asp_evt p (enc_params q) e)
-  | PROV => res (prov_evt p e)
   end.
 
 (** EvidenceT Type denotational reference semantics.
@@ -252,6 +237,7 @@ Fixpoint eval `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : EvidenceT) (t :
     e1 <- eval G p (proc_ev_path_left ep e) t1 ;;
     e2 <- eval G p (proc_ev_path_right ep e) t2 ;;
     res (split_evt e1 e2)
+  | prov _ => err errStr_prov_unelaborated
   end.
 
 (** * Events
@@ -327,7 +313,6 @@ Fixpoint events_size `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : Evidence
   | asp a => 
     match a with
     | APPR => appr_events_size G e (* appraisal does # of events based on ev type *)
-    | PROV => res (List.length prov_slot_params) (* one event per slot *)
     | _ => res 1 (* all other ASPs do 1 event for meas *)
     end
   | att p' t1 => 
@@ -350,6 +335,7 @@ Fixpoint events_size `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : Evidence
     e1 <- events_size G p (proc_ev_path_left ep e) t1 ;; (* first e1 events are done *)
     e2 <- events_size G p (proc_ev_path_right ep e) t2 ;;
     res (4 + e1 + e2)
+  | prov _ => err errStr_prov_unelaborated
   end.
 
 
@@ -522,17 +508,6 @@ Proof.
   eapply appr_events'_size_works; ff.
 Qed.
 
-(* One [umeas] per slot, numbered from [i]. *)
-Fixpoint prov_events' (p : Plc) (pars : list ASP_PARAMS) (e : EvidenceT) (i : nat) 
-    : list Ev :=
-  match pars with
-  | [] => []
-  | par :: rest => umeas i p par e :: prov_events' p rest (asp_evt p par e) (i + 1)
-  end.
-
-Definition prov_events (p : Plc) (e : EvidenceT) (i : nat) : list Ev :=
-  prov_events' p prov_slot_params e i.
-
 Definition asp_events `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : EvidenceT) 
     (a : ASP) (i : nat) : Result (list Ev) string :=
   match a with
@@ -542,37 +517,7 @@ Definition asp_events `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : Evidenc
   | SIG => res ([umeas i p sig_params e])
   | HSH => res ([umeas i p hsh_params e])
   | ENC q => res ([umeas i p (enc_params q) e])
-  | PROV => res (prov_events p e i)
   end.
-
-Module Testing_PROV.
-  (* Eight slots around the input at every occurrence; no lookup, so any [G]. *)
-  Example eval_prov : forall G p e,
-    eval G p e (lseq (asp PROV) (lseq (asp SIG) (asp PROV)))
-    = res (prov_evt p (asp_evt p sig_params (prov_evt p e))).
-  Proof. reflexivity. Qed.
-
-  Example events_size_prov : forall G p e,
-    events_size G p e (asp PROV) = res 8.
-  Proof. reflexivity. Qed.
-
-  (* One [umeas] per slot, indices from [i], slots in execution order. *)
-  Example asp_events_prov_slots : forall G p e,
-    (evs <- asp_events G p e PROV 0 ;;
-     res (map (fun v => match v with umeas n _ ps _ => Some (n, ps) | _ => None end) evs))
-    = res (map Some (combine (List.seq 0 8) prov_slot_params)).
-  Proof. reflexivity. Qed.
-
-  (* Each slot's event carries the evidence as it stood before that slot. *)
-  Example asp_events_prov_last_evidence : forall G p e,
-    (evs <- asp_events G p e PROV 0 ;;
-     res (map (fun v => match v with umeas _ _ _ e' => Some e' | _ => None end) (skipn 7 evs)))
-    = res [Some (asp_evt p prov_asps_params (asp_evt p prov_evidence_params
-            (asp_evt p prov_term_params (asp_evt p prov_session_params
-            (asp_evt p prov_manifest_params (asp_evt p prov_version_params
-            (asp_evt p prov_self_params e)))))))].
-  Proof. reflexivity. Qed.
-End Testing_PROV.
 
 Lemma asp_appr_events_size_works : forall G p e i evs,
   asp_events G p e APPR i = res evs ->

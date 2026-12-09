@@ -19,8 +19,8 @@ ref (Build_DecEq _ _).
 intros x; induction x;
 intros y; destruct y; ff;
 try (decdec_eq ());
-try (destruct (IHx1 y1), (IHx2 y2); ff).
-- destruct (IHx y); ff.
+try (destruct (IHx1 y1), (IHx2 y2); ff);
+try (destruct (IHx y); ff).
 Defined.
 
 Global Instance DecEq_EvidenceT `{DecEq N_ID, DecEq Plc, DecEq ASP_PARAMS} : DecEq EvidenceT.
@@ -456,7 +456,6 @@ Definition ASP_to_JSON `{Stringifiable Plc, Jsonifiable ASP_ARGS} (t : ASP) : JS
   | ENC q => 
       constructor_to_JSON STR_ASP enc_name_constant 
         [(JSON_String (to_string q))]
-  | PROV => constructor_to_JSON STR_ASP prov_name_constant []
   end.
 
 Definition ASP_from_JSON_map `{Stringifiable Plc, Jsonifiable ASP_ARGS}: Map string (JSON -> (Result ASP string)) := 
@@ -480,8 +479,7 @@ Definition ASP_from_JSON_map `{Stringifiable Plc, Jsonifiable ASP_ARGS}: Map str
           n <- from_string n_js ;;
           res (ENC n)
         | _ => err err_str_json_parsing_failure_wrong_number_args
-        end));
-   (prov_name_constant, constructor_from_JSON STR_ASP (fun _ => res PROV))].
+        end))].
 
 Definition ASP_from_JSON `{Jsonifiable ASP_ARGS} (js : JSON) : Result ASP string :=
    from_JSON_gen STR_ASP ASP_from_JSON_map js.
@@ -497,8 +495,7 @@ try (unfold ASP_from_JSON, ASP_to_JSON, from_JSON_gen; ff;
   try (unfold null_name_constant in *);
   try (unfold sig_name_constant in *);
   try (unfold hsh_name_constant in *);
-  try (unfold enc_name_constant in *);
-  try (unfold prov_name_constant in *); ff).
+  try (unfold enc_name_constant in *); ff).
 - induction a; unfold constructor_from_JSON, constructor_body_from_JSON_gen; ff with u;
   unfold ASP_PARAMS_from_JSON in *; ff with u; jsonifiable_hammer.
 - unfold constructor_from_JSON, constructor_body_from_JSON_gen; ff with u;
@@ -538,6 +535,7 @@ Fixpoint Term_to_JSON `{Jsonifiable ASP, Jsonifiable ev_path} (t : Term) : JSON 
       [(to_JSON ep); (Term_to_JSON t1); (Term_to_JSON t2)]
   | bpar ep t1 t2 => constructor_to_JSON STR_TERM bpar_name_constant
       [(to_JSON ep); (Term_to_JSON t1); (Term_to_JSON t2)]
+  | prov t' => constructor_to_JSON STR_TERM prov_name_constant [(Term_to_JSON t')]
   end.
 
 Fixpoint Term_from_JSON `{Jsonifiable ASP} (js : JSON) : Result Term string :=
@@ -595,6 +593,10 @@ Fixpoint Term_from_JSON `{Jsonifiable ASP} (js : JSON) : Result Term string :=
                     res (bpar ep_val term1_val term2_val)
                 | _ => err err_str_json_parsing_failure_wrong_number_args
                 end
+              else if (String.eqb cons_name prov_name_constant)
+              then (* one argument: the body is the term itself *)
+                term_val <- (Term_from_JSON v) ;;
+                res (prov term_val)
               else err err_str_json_invalid_constructor_name
             else find_body rest
           end) m
