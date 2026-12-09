@@ -1516,7 +1516,7 @@ Proof.
   ff.
   generalizeEverythingElse t.
   induction t; ff.
-  - destruct a > [ invc X0; evter | | invc X0; evter | invc X0; evter | | invc X0; evter | ].
+  - destruct a; try (invc X0; evter; fail).
     + invc X0; evter.
       destruct fwd; try (destruct n1); evter.
     + eapply typeof_appr_preserves_wf_EvT in X0 > [
@@ -1577,14 +1577,11 @@ Proof.
   intros G p e1 e2 t e1' Heq Hty.
   ltac1:(generalize dependent e2).
   induction Hty; intros e_input Heq_input;
-  try (lazy_match! goal with
-    | [ |- sigT_P _ (fun _ => typeof _ _ _ (asp PROV) _) _ ] => ()
-    | [ |- _ ] =>
-      eexists > [
-        econstructor; ff with l; eapply evt_stack_denotation_transfer; ff
-      | ff with u, (norm)
-      ]; fail
-    end).
+  try (
+    eexists > [
+      econstructor; ff with l; eapply evt_stack_denotation_transfer; ff
+    | ff with u, (norm)
+  ]; fail).
 
   - (* tc_prov *)
     eexists > [ eapply tc_prov; eauto | eapply normalize_ev_prov_evt_proper; eauto ].
