@@ -163,17 +163,11 @@ Module Testing.
   Qed.
 End Testing.
 
-(** * PROV
-
-    The provenance primitive wraps the evidence in its eight built-in slots,
-    in the execution order of [prov_slot_params]: the first slot executed is
-    innermost, the last is outermost. *)
+(** [PROV] wraps the evidence in its eight slots, first executed innermost. *)
 Definition prov_evt (p : Plc) (e : EvidenceT) : EvidenceT :=
   fold_left (fun acc par => asp_evt p par acc) prov_slot_params e.
 
-(** The unfolded shape, for proofs that need it. [prov_evt] is opaque to
-    [simpl] and friends below: left transparent, the eight nested nodes
-    make generic automation over typing derivations blow up. *)
+(* Opaque below: transparent, the eight nested nodes blow up generic automation. *)
 Lemma prov_evt_unfold : forall p e,
   prov_evt p e = 
     asp_evt p prov_stack_params (asp_evt p prov_asps_params 
@@ -528,8 +522,7 @@ Proof.
   eapply appr_events'_size_works; ff.
 Qed.
 
-(** One [umeas] per slot, numbered from [i], each carrying the evidence as
-    it stood before that slot. *)
+(* One [umeas] per slot, numbered from [i]. *)
 Fixpoint prov_events' (p : Plc) (pars : list ASP_PARAMS) (e : EvidenceT) (i : nat) 
     : list Ev :=
   match pars with

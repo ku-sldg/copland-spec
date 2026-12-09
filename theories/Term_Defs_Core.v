@@ -102,9 +102,7 @@ Inductive EvidenceT :=
     HSH:     Hash primitive 
     APPR:    Appraisal primitive
     ENC q:   Encryption primitive using public key associated with place q.
-    PROV:    Provenance primitive: eight built-in measurements of the executing
-             CVM, its inputs and the ASP binaries dispatched so far (see
-             Built_In_Params.prov_slot_params)
+    PROV:    Provenance primitive (eight built-in measurements, see Built_In_Params)
 *)
 Inductive ASP :=
 | NULL: ASP

@@ -1550,8 +1550,6 @@ Inductive sigT_P (A:Type) (PT : A -> Type) (QP : A -> Prop) : Type :=
     existT_P : forall x:A, PT x -> QP x -> sigT_P A PT QP.
 
 (* Helper Lemma: Typeof respects normalization equivalence *)
-(** [normalize_ev] only inspects the normal form of what sits below an
-    [asp_evt], so equal normal forms below give equal normal forms above. *)
 Lemma normalize_ev_asp_evt_proper : forall G p ps e1 e2,
   normalize_ev G e1 = normalize_ev G e2 ->
   normalize_ev G (asp_evt p ps e1) = normalize_ev G (asp_evt p ps e2).
@@ -2110,8 +2108,6 @@ Proof.
   induction outer; ff; congruence.
 Qed.
 
-(** The context a [PROV] wraps its input in: its eight slots, outermost
-    (last executed) first. *)
 Definition prov_ctx (p : Plc) : EvContext :=
   fold_right (fun par c => Ctx_Asp p par c) Hole (rev prov_slot_params).
 
