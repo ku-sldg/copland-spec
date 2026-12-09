@@ -620,24 +620,23 @@ Inductive evt_stack_denotation (G : GlobalContext)
 
 Ltac2 Notation "evter" := (ff with (eauto using evt_stack_denotation)).
 
-Lemma evt_stack_denotation_prov_evt : forall G p e n,
-  prov_types_ok G = true ->
+Lemma evt_stack_denotation_prov_evt : forall G p e n a1 a2 a3 a4 a5 l1 l2 l3 l4 l5,
+  (asp_types G) ![ prov_self_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 l1) InNone) a1) ->
+  (asp_types G) ![ prov_version_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 l2) InNone) a2) ->
+  (asp_types G) ![ prov_input_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 l3) InNone) a3) ->
+  (asp_types G) ![ prov_asps_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 l4) InNone) a4) ->
+  (asp_types G) ![ prov_stack_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 l5) InNone) a5) ->
   evt_stack_denotation G e n ->
   evt_stack_denotation G (prov_evt p e) (List.length prov_slot_params + n).
 Proof.
-  intros G p e n Hok Hd.
-  destruct (prov_types_ok_lookup G prov_self_aspid Hok) as [a1 [l1 H1]] > [ ltac1:(simpl; tauto) | ].
-  destruct (prov_types_ok_lookup G prov_version_aspid Hok) as [a2 [l2 H2]] > [ ltac1:(simpl; tauto) | ].
-  destruct (prov_types_ok_lookup G prov_input_aspid Hok) as [a3 [l3 H3]] > [ ltac1:(simpl; tauto) | ].
-  destruct (prov_types_ok_lookup G prov_asps_aspid Hok) as [a4 [l4 H4]] > [ ltac1:(simpl; tauto) | ].
-  destruct (prov_types_ok_lookup G prov_stack_aspid Hok) as [a5 [l5 H5]] > [ ltac1:(simpl; tauto) | ].
+  intros.
   rewrite prov_evt_unfold.
   change (List.length prov_slot_params + n) 
     with (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + n)))))))).
   unfold prov_self_params, prov_version_params, prov_manifest_params, 
     prov_session_params, prov_term_params, prov_evidence_params, 
     prov_asps_params, prov_stack_params.
-  repeat (eapply interp_asp_extend > [ eassumption | ]); exact Hd.
+  repeat (eapply interp_asp_extend > [ eassumption | ]); eassumption.
 Qed.
 
 Lemma evt_stack_denotation_proc_left : forall G e n,
@@ -974,8 +973,12 @@ We outlaw NULL
     1 <= n -> (* cannot encrypt empty evidence *)
     (asp_types G) ![ enc_aspid ] = Some (ev_arrow (WRAP (exist _ 1 nlt)) attrs) ->
     typeof G p e (asp (ENC p')) (asp_evt p (enc_params p') e)
-| tc_prov : forall p e,
-    prov_types_ok G = true ->
+| tc_prov : forall p e a1 a2 a3 a4 a5 l1 l2 l3 l4 l5,
+    (asp_types G) ![ prov_self_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 l1) InNone) a1) ->
+    (asp_types G) ![ prov_version_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 l2) InNone) a2) ->
+    (asp_types G) ![ prov_input_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 l3) InNone) a3) ->
+    (asp_types G) ![ prov_asps_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 l4) InNone) a4) ->
+    (asp_types G) ![ prov_stack_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 l5) InNone) a5) ->
     typeof G p e (asp PROV) (prov_evt p e)
 | tc_extend_in_none : forall p e aid args attrs n nlt,
     (*  NOTE: We relax this requirement, you may take in nothing, in which case you are just strictly extending without input (in reality maybe you should be re-factoring you phrase, but this is technically possible and doesn't break anything, so we allow it)
@@ -2639,6 +2642,19 @@ Fixpoint term_size (t : Term) : nat :=
   | bpar ep t1 t2 => S (term_size t1 + term_size t2)
   end.
 
+(* Decides the lookup premise of [tc_prov] for one built-in id. *)
+Lemma prov_lookup_dec : forall G aid,
+  { attrs & { nlt & (asp_types G) ![ aid ] = Some (ev_arrow (EXTEND (exist _ 1 nlt) InNone) attrs) } }
+  + { forall attrs nlt, (asp_types G) ![ aid ] = Some (ev_arrow (EXTEND (exist _ 1 nlt) InNone) attrs) -> False }.
+Proof.
+  intros G aid.
+  destruct ((asp_types G) ![ aid ]) as [s|] eqn:Hl; try (right; intros; congruence).
+  destruct s as [c attrs]; destruct c as [n|n| |n isig]; try (right; intros; congruence).
+  destruct isig; try (right; intros; congruence).
+  destruct n as [n nlt]; destruct n as [|[|n]]; try (right; intros; congruence).
+  left; exists attrs; exists nlt; reflexivity.
+Qed.
+
 Equations? typeof_fix (G : GlobalContext) (p : Plc) (t : Term) (e : EvidenceT) 
   : { e' & typeof G p e t e' } + { forall e', typeof G p e t e' -> False } 
     by wf (term_size t) lt :=
@@ -2685,14 +2701,14 @@ Equations? typeof_fix (G : GlobalContext) (p : Plc) (t : Term) (e : EvidenceT)
     | _, inright Hnty2 => inright (fun e2 Htyp => _)
     end.
 Proof.
-  (* PROV: decided by the boolean check on the context; kept away from the
-     generic automation below, which does not terminate on this goal. *)
   all: try (lazy_match! goal with
     | [ |- context [ asp PROV ] ] =>
-      destruct (prov_types_ok G) eqn:Hok > [
-        left; eexists; eapply tc_prov; exact Hok
-      | right; intros e' Htyp; invc Htyp; congruence
-      ]
+      destruct (prov_lookup_dec G prov_self_aspid)    as [[a1 [l1 H1]] | Hn] > [ | right; intros e' Htyp; invc Htyp; eapply Hn; eassumption ];
+      destruct (prov_lookup_dec G prov_version_aspid) as [[a2 [l2 H2]] | Hn] > [ | right; intros e' Htyp; invc Htyp; eapply Hn; eassumption ];
+      destruct (prov_lookup_dec G prov_input_aspid)   as [[a3 [l3 H3]] | Hn] > [ | right; intros e' Htyp; invc Htyp; eapply Hn; eassumption ];
+      destruct (prov_lookup_dec G prov_asps_aspid)    as [[a4 [l4 H4]] | Hn] > [ | right; intros e' Htyp; invc Htyp; eapply Hn; eassumption ];
+      destruct (prov_lookup_dec G prov_stack_aspid)   as [[a5 [l5 H5]] | Hn] > [ | right; intros e' Htyp; invc Htyp; eapply Hn; eassumption ];
+      left; eexists; eapply tc_prov; eassumption
     | [ |- _ ] => fail
     end).
   all: try (ff with l; fail).

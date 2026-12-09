@@ -183,43 +183,6 @@ Lemma prov_evt_unfold : forall p e,
 Proof. reflexivity. Qed.
 Global Opaque prov_evt.
 
-(** Whether a context types every built-in [prov:*] id as a pure one-value
-    measurement ([EXTEND 1], [InNone]). Decidable, so the type checker can
-    use it directly. *)
-Definition prov_evsig_ok (s : EvSig) : bool :=
-  match s with
-  | ev_arrow (EXTEND (exist _ n _) InNone) _ => Nat.eqb n 1
-  | _ => false
-  end.
-
-Definition prov_types_ok `{DecEq ASP_ID} (G : GlobalContext) : bool :=
-  forallb (fun aid => 
-    match (asp_types G) ![ aid ] with
-    | Some s => prov_evsig_ok s
-    | None => false
-    end) prov_aspids.
-
-(** [PROV]'s eight slots are each typed [EXTEND 1] when [prov_types_ok] holds. *)
-Lemma prov_types_ok_lookup : forall G aid,
-  prov_types_ok G = true ->
-  In aid prov_aspids ->
-  { attrs & { nlt & (asp_types G) ![ aid ] = Some (ev_arrow (EXTEND (exist _ 1 nlt) InNone) attrs) } }.
-Proof.
-  intros G aid Hok Hin.
-  unfold prov_types_ok in Hok.
-  rewrite forallb_forall in Hok.
-  specialize (Hok aid Hin).
-  destruct ((asp_types G) ![ aid ]) as [[fwd attrs] |] eqn:Hl; try discriminate.
-  destruct fwd as [| | | [n nlt] isig]; try discriminate.
-  destruct isig; try discriminate.
-  simpl in Hok. apply Nat.eqb_eq in Hok. subst.
-  exists attrs; exists nlt; reflexivity.
-Qed.
-
-(* Opaque for the same reason as [prov_evt]: automation that breaks every
-   [match] in a hypothesis would otherwise explode on the five lookups. *)
-Global Opaque prov_types_ok.
-
 (** Helper function for EvidenceT type reference semantics *)
 Definition eval_asp `{DecEq ASP_ID} (G : GlobalContext) (a : ASP) 
     (p : Plc) (e : EvidenceT) : Result EvidenceT string :=
