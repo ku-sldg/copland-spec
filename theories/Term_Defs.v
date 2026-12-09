@@ -545,6 +545,35 @@ Definition asp_events `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : Evidenc
   | PROV => res (prov_events p e i)
   end.
 
+Module Testing_PROV.
+  (* Eight slots around the input at every occurrence; no lookup, so any [G]. *)
+  Example eval_prov : forall G p e,
+    eval G p e (lseq (asp PROV) (lseq (asp SIG) (asp PROV)))
+    = res (prov_evt p (asp_evt p sig_params (prov_evt p e))).
+  Proof. reflexivity. Qed.
+
+  Example events_size_prov : forall G p e,
+    events_size G p e (asp PROV) = res 8.
+  Proof. reflexivity. Qed.
+
+  (* One [umeas] per slot, indices from [i], slots in execution order. *)
+  Example asp_events_prov_slots : forall G p e,
+    (evs <- asp_events G p e PROV 0 ;;
+     res (map (fun v => match v with umeas n _ ps _ => Some (n, ps) | _ => None end) evs))
+    = res (map Some (combine (List.seq 0 8) prov_slot_params)).
+  Proof. reflexivity. Qed.
+
+  (* Each slot's event carries the evidence as it stood before that slot. *)
+  Example asp_events_prov_last_evidence : forall G p e,
+    (evs <- asp_events G p e PROV 0 ;;
+     res (map (fun v => match v with umeas _ _ _ e' => Some e' | _ => None end) (skipn 7 evs)))
+    = res [Some (asp_evt p prov_asps_params (asp_evt p prov_evidence_params
+            (asp_evt p prov_term_params (asp_evt p prov_session_params
+            (asp_evt p prov_manifest_params (asp_evt p prov_version_params
+            (asp_evt p prov_self_params e)))))))].
+  Proof. reflexivity. Qed.
+End Testing_PROV.
+
 Lemma asp_appr_events_size_works : forall G p e i evs,
   asp_events G p e APPR i = res evs ->
   appr_events_size G e = res (List.length evs).
