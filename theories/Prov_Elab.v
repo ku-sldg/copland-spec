@@ -49,8 +49,21 @@ Fixpoint strip_prov (t : Term) : Term :=
   | prov t' => strip_prov t'
   end.
 
-Definition stack_then (t : Term) : Term :=
-  fold_right (fun ps acc => lseq (asp (ASPC ps)) acc) t prov_stack_slots.
+(* The stack measurements as a branch beside [t], so [t] receives exactly
+   the evidence it would have received without [prov] (as [measure] does
+   for each ASP). All six are [InNone]: the paths carry no value. *)
+Fixpoint stack_of (ss : list ASP_PARAMS) : Term :=
+  match ss with
+  | [] => asp NULL
+  | ps :: rest =>
+      match rest with
+      | [] => asp (ASPC ps)
+      | _ => bseq right_path (asp (ASPC ps)) (stack_of rest)
+      end
+  end.
+
+Definition stack_beside (t : Term) : Term :=
+  bseq right_path (stack_of prov_stack_slots) t.
 
 Fixpoint prov_elab (t : Term) : Term :=
   match t with
@@ -59,7 +72,7 @@ Fixpoint prov_elab (t : Term) : Term :=
   | lseq t1 t2 => lseq (prov_elab t1) (prov_elab t2)
   | bseq ep t1 t2 => bseq ep (prov_elab t1) (prov_elab t2)
   | bpar ep t1 t2 => bpar ep (prov_elab t1) (prov_elab t2)
-  | prov t' => stack_then (measure (strip_prov t'))
+  | prov t' => stack_beside (measure (strip_prov t'))
   end.
 
 Lemma strip_prov_free : forall t, prov_free (strip_prov t) = true.
@@ -78,14 +91,14 @@ Proof.
   - ltac1:(apply Bool.andb_true_iff in H; destruct H as [H1 H2]); rewrite IHt1, IHt2; auto.
 Qed.
 
-Lemma stack_then_free : forall t, prov_free t = true -> prov_free (stack_then t) = true.
-Proof. intros; unfold stack_then; simpl; assumption. Qed.
+Lemma stack_beside_free : forall t, prov_free t = true -> prov_free (stack_beside t) = true.
+Proof. intros; unfold stack_beside; simpl; assumption. Qed.
 
 Theorem prov_elab_free : forall t, prov_free (prov_elab t) = true.
 Proof.
   induction t; simpl; try reflexivity; try assumption;
   try (rewrite IHt1, IHt2; reflexivity).
-  eapply stack_then_free; eapply measure_free; eapply strip_prov_free.
+  eapply stack_beside_free; eapply measure_free; eapply strip_prov_free.
 Qed.
 
 Theorem prov_elab_id : forall t, prov_free t = true -> prov_elab t = t.
