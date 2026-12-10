@@ -78,7 +78,5 @@ Definition prov_builtin_types : ASP_Type_Env :=
   map (fun aid => (aid, prov_evsig)) prov_aspids.
 Definition prov_builtin_comps : ASP_Compat_MapT :=
   map (fun aid => (aid, prov_appr_aspid)) prov_aspids.
-Definition prov_builtin_context : GlobalContext :=
-  {| asp_types := prov_builtin_types ; asp_comps := prov_builtin_comps |}.
 
 Close Scope string_scope.

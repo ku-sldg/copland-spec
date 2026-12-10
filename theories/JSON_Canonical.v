@@ -2,7 +2,6 @@
    digests are computed over this form, so the same parsed value always
    prints to the same bytes. *)
 From RocqCandy Require Import All.
-From RocqJSON Require Import JSON_Stringification.
 From Stdlib Require Import Sorting.Permutation Sorting.Sorted.
 From CoplandSpec Require Import Term_Defs_Core Term_Defs_Core_Typeclasses.
 
@@ -29,10 +28,6 @@ Fixpoint JSON_canonicalize (js : JSON) : JSON :=
   | JSON_Array l => JSON_Array (map JSON_canonicalize l)
   | _ => js
   end.
-
-Definition JSON_canonical_string `{Stringifiable bool, Stringifiable nat, Stringifiable string}
-    (js : JSON) : string :=
-  JSON_to_string (JSON_canonicalize js).
 
 (** Sorting keeps every pair. *)
 Lemma insert_by_key_perm : forall p m, Permutation (insert_by_key p m) (p :: m).
@@ -150,11 +145,6 @@ Module Testing.
                  ("b", JSON_Array [JSON_Object [("y", JSON_String "s"); ("z", JSON_Boolean true)]])].
 
   Example canonicalize_sorts : JSON_canonicalize unsorted = sorted.
-  Proof. vm_compute. reflexivity. Qed.
-
-  (* [Stringifiable string] is named: resolution would pick the opaque [Stringifiable_ID_Type]. *)
-  Example canonical_string_ex :
-    @JSON_canonical_string _ _ Stringifiable_string unsorted = "{ ""a"": ""x"", ""b"": [{ ""y"": ""s"", ""z"": true }] }".
   Proof. vm_compute. reflexivity. Qed.
 
   (* The canonical printing of a term parses back, as the prov input blobs require. *)
