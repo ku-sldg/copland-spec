@@ -15,12 +15,16 @@ Definition dispatch_id (a : ASP) : option ASP_ID :=
 
 Definition meas (aid : ASP_ID) : Term := asp (ASPC (prov_asp_params aid)).
 
+(* Served by the CVM itself, never measured: a client may write one bare. *)
+Definition is_prov_id (aid : ASP_ID) : bool :=
+  existsb (fun x => if dec_eq x aid then true else false) prov_aspids.
+
 (* Applied to [prov]-free terms only (see [prov_elab]). *)
 Fixpoint measure (t : Term) : Term :=
   match t with
   | asp a =>
       match dispatch_id a with
-      | Some aid => bseq right_path (meas aid) (asp a)
+      | Some aid => if is_prov_id aid then asp a else bseq right_path (meas aid) (asp a)
       | None => asp a
       end
   | att q t' => att q (measure t')
@@ -84,7 +88,7 @@ Qed.
 Lemma measure_free : forall t, prov_free t = true -> prov_free (measure t) = true.
 Proof.
   induction t; simpl; intros H; try discriminate.
-  - destruct (dispatch_id a); reflexivity.
+  - destruct (dispatch_id a) as [aid|] > [ destruct (is_prov_id aid); reflexivity | reflexivity ].
   - eapply IHt; assumption.
   - ltac1:(apply Bool.andb_true_iff in H; destruct H as [H1 H2]); rewrite IHt1, IHt2; auto.
   - ltac1:(apply Bool.andb_true_iff in H; destruct H as [H1 H2]); rewrite IHt1, IHt2; auto.
