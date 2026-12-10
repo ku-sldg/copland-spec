@@ -72,8 +72,13 @@ Definition prov_stack_slots : list ASP_PARAMS :=
 
 Definition prov_evsig : EvSig := ev_arrow (EXTEND (exist _ 1 Nat.lt_0_1) InNone) [].
 
-(* Context fragment the CVM merges into every session. *)
+(* Context fragment the CVM merges into every session; every prov:* value is a golden comparison. *)
+Definition prov_appr_aspid : ASP_ID := "goldenbytes_appr".
 Definition prov_builtin_types : ASP_Type_Env :=
   map (fun aid => (aid, prov_evsig)) prov_aspids.
+Definition prov_builtin_comps : ASP_Compat_MapT :=
+  map (fun aid => (aid, prov_appr_aspid)) prov_aspids.
+Definition prov_builtin_context : GlobalContext :=
+  {| asp_types := prov_builtin_types ; asp_comps := prov_builtin_comps |}.
 
 Close Scope string_scope.
