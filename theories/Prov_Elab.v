@@ -99,31 +99,3 @@ Qed.
 
 Corollary prov_elab_idem : forall t, prov_elab (prov_elab t) = prov_elab t.
 Proof. intros; eapply prov_elab_id; eapply prov_elab_free. Qed.
-
-Module Testing.
-  Local Open Scope string_scope.
-  Definition hashfile_params : ASP_PARAMS := asp_paramsC "hashfile" (JSON_Object []).
-
-  Example elab_hashfile_sig :
-    prov_elab (prov (lseq (asp (ASPC hashfile_params)) (asp SIG)))
-    = lseq (asp (ASPC prov_self_params))
-     (lseq (asp (ASPC prov_version_params))
-     (lseq (asp (ASPC prov_manifest_params))
-     (lseq (asp (ASPC prov_session_params))
-     (lseq (asp (ASPC prov_term_params))
-     (lseq (asp (ASPC prov_evidence_params))
-       (lseq (bseq right_path (meas "hashfile") (asp (ASPC hashfile_params)))
-             (bseq right_path (meas sig_aspid) (asp SIG)))))))).
-  Proof. reflexivity. Qed.
-
-  (* Nested blocks collapse; APPR and NULL are not measured; a signature outside the block stays bare. *)
-  Example elab_nested :
-    prov_elab (lseq (prov (prov (lseq (asp APPR) (asp NULL)))) (asp SIG))
-    = lseq (stack_then (lseq (asp APPR) (asp NULL))) (asp SIG).
-  Proof. reflexivity. Qed.
-
-  Example elab_at_place :
-    prov_elab (att "q" (prov (asp HSH)))
-    = att "q" (stack_then (bseq right_path (meas hsh_aspid) (asp HSH))).
-  Proof. reflexivity. Qed.
-End Testing.

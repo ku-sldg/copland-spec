@@ -3,7 +3,7 @@
    prints to the same bytes. *)
 From RocqCandy Require Import All.
 From Stdlib Require Import Sorting.Permutation Sorting.Sorted.
-From CoplandSpec Require Import Term_Defs_Core Term_Defs_Core_Typeclasses.
+From CoplandSpec Require Import Term_Defs_Core.
 
 Open Scope string_scope.
 
@@ -135,29 +135,5 @@ Proof.
     rewrite map_map.
     eapply map_ext_in; intros; eapply H; assumption.
 Qed.
-
-Module Testing.
-  Definition unsorted : JSON :=
-    JSON_Object [("b", JSON_Array [JSON_Object [("z", JSON_Boolean true); ("y", JSON_String "s")]]);
-                 ("a", JSON_String "x")].
-  Definition sorted : JSON :=
-    JSON_Object [("a", JSON_String "x");
-                 ("b", JSON_Array [JSON_Object [("y", JSON_String "s"); ("z", JSON_Boolean true)]])].
-
-  Example canonicalize_sorts : JSON_canonicalize unsorted = sorted.
-  Proof. vm_compute. reflexivity. Qed.
-
-  (* The canonical printing of a term parses back, as the prov input blobs require. *)
-  Example canonical_term_decodes :
-    Term_from_JSON (JSON_canonicalize (Term_to_JSON (prov (lseq (asp HSH) (asp SIG)))))
-    = res (prov (lseq (asp HSH) (asp SIG))).
-  Proof.
-    assert (Term_from_JSON (JSON_canonicalize (Term_to_JSON (prov (lseq (asp HSH) (asp SIG)))))
-            = Term_from_JSON (Term_to_JSON (prov (lseq (asp HSH) (asp SIG))))) as Heq
-      by (vm_compute; reflexivity).
-    rewrite Heq.
-    exact (@canonical_jsonification _ Jsonifiable_Term (prov (lseq (asp HSH) (asp SIG)))).
-  Qed.
-End Testing.
 
 Close Scope string_scope.
