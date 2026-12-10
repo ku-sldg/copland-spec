@@ -67,6 +67,7 @@ Definition att_name_constant  : string := "att".
 Definition lseq_name_constant : string := "lseq".
 Definition bseq_name_constant : string := "bseq".
 Definition bpar_name_constant : string := "bpar".
+Definition prov_name_constant : string := "prov".
 
 Definition rawev_name_constant : string := "RawEv".
 

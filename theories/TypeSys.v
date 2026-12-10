@@ -1374,6 +1374,7 @@ Proof.
     * eauto using same_modulo_plc.
     * eapply same_modulo_plc_proc_ev_right; eauto using same_modulo_plc.
     * eapply same_modulo_plc_proc_ev_left; eauto using same_modulo_plc.
+  - (* prov: no typing rule *) ltac1:(match goal with H : typeof _ _ _ (prov _) _ |- _ => inversion H end).
 Qed.
 
 Theorem typeof_deterministic : forall G t p e e1 e2,
@@ -1501,6 +1502,7 @@ Proof.
     eapply IHt1 in X; ff.
     eapply IHt2 in X1; ff.
     destruct X, X1; evter.
+  - (* prov: no typing rule *) ltac1:(match goal with H : typeof _ _ _ (prov _) _ |- _ => inversion H end).
 Qed.
 
 #[universes(template)]
@@ -2254,6 +2256,7 @@ Proof.
     find_eapply_lem_hyp provenance_trans; ff.
   - invc H; destruct e; ff with a; eauto using provenance.
   - invc H; destruct e; ff with a; eauto using provenance.
+  - (* prov: no typing rule *) ltac1:(match goal with H : typeof _ _ _ (prov _) _ |- _ => inversion H end).
 Qed.
 
 (* Major Theorem: Appraisability *)
@@ -2539,6 +2542,7 @@ Fixpoint term_size (t : Term) : nat :=
   | lseq t1 t2 => S (term_size t1 + term_size t2)
   | bseq ep t1 t2 => S (term_size t1 + term_size t2)
   | bpar ep t1 t2 => S (term_size t1 + term_size t2)
+  | prov t' => S (term_size t')
   end.
 
 Equations? typeof_fix (G : GlobalContext) (p : Plc) (t : Term) (e : EvidenceT) 
@@ -2550,6 +2554,7 @@ Equations? typeof_fix (G : GlobalContext) (p : Plc) (t : Term) (e : EvidenceT)
   typeof_fix G p (asp HSH) e := _;
   typeof_fix G p (asp (ENC p')) e := _;
   typeof_fix G p (asp (ASPC (asp_paramsC aid args))) e := _;
+  typeof_fix G p (prov t') e := inright (fun e' Htyp => _);
   typeof_fix G p (att q t) e := 
     match typeof_fix G q t e with
     | inleft (existT _ e' Htyp) => 

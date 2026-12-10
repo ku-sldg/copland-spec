@@ -237,6 +237,7 @@ Fixpoint eval `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : EvidenceT) (t :
     e1 <- eval G p (proc_ev_path_left ep e) t1 ;;
     e2 <- eval G p (proc_ev_path_right ep e) t2 ;;
     res (split_evt e1 e2)
+  | prov _ => err errStr_prov_unelaborated
   end.
 
 (** * Events
@@ -334,6 +335,7 @@ Fixpoint events_size `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : Evidence
     e1 <- events_size G p (proc_ev_path_left ep e) t1 ;; (* first e1 events are done *)
     e2 <- events_size G p (proc_ev_path_right ep e) t2 ;;
     res (4 + e1 + e2)
+  | prov _ => err errStr_prov_unelaborated
   end.
 
 

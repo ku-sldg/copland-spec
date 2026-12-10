@@ -75,6 +75,7 @@ Fixpoint events_fix (G : GlobalContext) (p : Plc) (e : EvidenceT) (t : Term) (i 
     res ([split i p] ++ [cvm_thread_start loc loc p e t2] ++ evs1 ++ 
       evs2 ++ [cvm_thread_end (i + 2 + List.length evs1 + List.length evs2) loc] ++ 
       [join (i + 2 + List.length evs1 + List.length evs2 + 1) p])
+  | prov _ => err errStr_prov_unelaborated
   end.
 
 Theorem events_events_fix_eq : forall G p e t i evs,
