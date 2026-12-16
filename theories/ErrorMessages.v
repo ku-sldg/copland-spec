@@ -138,3 +138,7 @@ Definition err_str_json_attr_unrecognized := "JSON: Attribute unrecognized in JS
 Opaque err_str_json_attr_unrecognized.
 
 Definition errStr_prov_unelaborated := "prov term reached the core semantics unelaborated".
+
+(* Nonce slot extraction *)
+Definition err_str_nonce_slot_size := "nonce slot: the raw evidence does not match the size the evidence type denotes".
+Definition err_str_nonce_slot_shape := "nonce slot: the evidence type is neither the measurement nor the appraisal package shape".
