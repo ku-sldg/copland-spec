@@ -47,7 +47,8 @@ Definition same_dual (a b : ASP_ID) : bool := if dec_eq a b then true else false
 Definition merge_prov_context (G : GlobalContext) : Result GlobalContext string :=
   types <- merge_prov_map same_type "type" prov_builtin_types (asp_types G) ;;
   comps <- merge_prov_map same_dual "appraisal dual" prov_builtin_comps (asp_comps G) ;;
-  res {| asp_types := List.app prov_builtin_types types ;
+  res {| nonce_args := nonce_args G ;
+         asp_types := List.app prov_builtin_types types ;
          asp_comps := List.app prov_builtin_comps comps |}.
 
 (** * Facts about the merge. *)

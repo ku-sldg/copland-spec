@@ -56,6 +56,7 @@ Definition err_str_asp_bad_size `{Stringifiable nat} (got expect : nat) :=
   " but received input of size " ++ to_string got ++ "\n".
 
 (* Global Context Errors *)
+Definition err_str_nonce_no_args := "nonce id has no check_nonce args in the context".
 Definition err_str_asp_no_type_sig := 
   "ASP Type signature not found in the Global Context".
 

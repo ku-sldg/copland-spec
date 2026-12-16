@@ -116,7 +116,9 @@ Definition ASP_Compat_MapT `{DecEq ASP_ID} := Map ASP_ID ASP_ID.
 
 Record GlobalContext `{DecEq ASP_ID} := {
   asp_types: ASP_Type_Env;
-  asp_comps: ASP_Compat_MapT
+  asp_comps: ASP_Compat_MapT;
+  (* Per nonce id, the args APPR hands check_nonce (its golden). *)
+  nonce_args: Map N_ID ASP_ARGS
 }.
 
 (** Pair of EvidenceT splitters that indicate routing EvidenceT to subterms 

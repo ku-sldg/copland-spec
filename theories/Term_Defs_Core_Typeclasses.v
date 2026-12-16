@@ -694,19 +694,26 @@ destruct a; jsonifiable_hammer.
 Defined.
 
 Global Instance Jsonifiable_GlobalContext `{Stringifiable ASP_ID, 
-  Jsonifiable (Map ASP_ID ASP_ID), Jsonifiable ASP_Type_Env} : Jsonifiable GlobalContext. 
+  Jsonifiable (Map ASP_ID ASP_ID), Jsonifiable ASP_Type_Env,
+  Jsonifiable (Map N_ID ASP_ARGS)} : Jsonifiable GlobalContext. 
 eapply Build_Jsonifiable with 
   (to_JSON := (fun g => 
                 JSON_Object [
                   (asp_types_name_constant, to_JSON (asp_types g));
-                  (asp_comps_name_constant, to_JSON (asp_comps g))
+                  (asp_comps_name_constant, to_JSON (asp_comps g));
+                  (nonce_args_name_constant, to_JSON (nonce_args g))
                 ]))
   (from_JSON := (fun j =>
     ats <- (JSON_get_Object asp_types_name_constant j) ;;
     acs <- (JSON_get_Object asp_comps_name_constant j) ;;
     ats <- from_JSON ats ;;
     acs <- from_JSON acs ;;
-    res {| asp_types := ats; asp_comps := acs |}
+    (* absent means no nonce is expected: every session written before this field *)
+    nas <- (match JSON_get_Object nonce_args_name_constant j with
+            | res v => from_JSON v
+            | err _ => res []
+            end) ;;
+    res {| asp_types := ats; asp_comps := acs; nonce_args := nas |}
     )); solve_json.
 Defined.
 

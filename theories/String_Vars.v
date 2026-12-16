@@ -80,6 +80,7 @@ Definition split2_name_constant : string := "split2".
 
 Definition asp_types_name_constant : string := "ASP_Types".
 Definition asp_comps_name_constant : string := "ASP_Comps".
+Definition nonce_args_name_constant : string := "Nonce_Args".
 
 Definition ev_in_sig_name_constant : string := "EvInSig".
 
