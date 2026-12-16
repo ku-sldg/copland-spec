@@ -10,7 +10,7 @@ Definition dispatch_id (a : ASP) : option ASP_ID :=
   | SIG => Some sig_aspid
   | HSH => Some hsh_aspid
   | ENC _ => Some enc_aspid
-  | NULL | APPR => None
+  | NULL | CPY | APPR => None
   end.
 
 Definition meas (aid : ASP_ID) : Term := asp (ASPC (prov_asp_params aid)).

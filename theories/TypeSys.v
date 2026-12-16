@@ -938,6 +938,8 @@ We outlaw NULL
 | tc_null : forall p e,
     typeof G (cop_phrase p e (asp NULL)) mt_evt 
 *)
+| tc_cpy : forall p e,
+    typeof G p e (asp CPY) e
 | tc_sig : forall p e n attrs nlt,
     evt_stack_denotation G e n ->
     1 <= n -> (* cannot sign empty evidence *)
@@ -1216,6 +1218,8 @@ Proof.
   induction t; ff.
   - destruct a.
     * invc H.
+    * invc H.
+      eexists; split > [ eapply tc_cpy | eauto ].
     * invc H.
       + eexists.
         split.
@@ -2048,6 +2052,7 @@ Proof.
   unfold ordered_provenance.
   induction H.
   (* ASPs & Single paths *)
+  - exists Hole; reflexivity.
   - exists (Ctx_Asp p sig_params Hole); reflexivity.
   - exists (Ctx_Asp p hsh_params Hole); reflexivity.
   - exists (Ctx_Asp p (enc_params p') Hole); reflexivity.
@@ -2247,6 +2252,7 @@ Proof.
   induction t; ff.
   - destruct a.
     * invc H.
+    * invc H; eapply prov_refl.
     * invc H; eapply prov_asp; prover.
     * invc H; eapply prov_asp; prover.
     * invc H; eapply prov_asp; prover.
@@ -2550,6 +2556,7 @@ Equations? typeof_fix (G : GlobalContext) (p : Plc) (t : Term) (e : EvidenceT)
     by wf (term_size t) lt :=
   typeof_fix G p (asp APPR) e := typeof_appr_decidable G p e ;
   typeof_fix G p (asp NULL) e := (* always false *) inright (fun e' Htyp => _) ;
+  typeof_fix G p (asp CPY) e := inleft (existT _ e (tc_cpy _ _ _)) ;
   typeof_fix G p (asp SIG) e := _;
   typeof_fix G p (asp HSH) e := _;
   typeof_fix G p (asp (ENC p')) e := _;

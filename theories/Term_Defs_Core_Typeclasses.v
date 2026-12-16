@@ -446,7 +446,7 @@ Defined.
 Definition ASP_to_JSON `{Stringifiable Plc, Jsonifiable ASP_ARGS} (t : ASP) : JSON := 
   match t with
   | NULL => constructor_to_JSON STR_ASP null_name_constant []
-  (* | CPY => constructor_to_JSON STR_ASP copy_name_constant [] *)
+  | CPY => constructor_to_JSON STR_ASP copy_name_constant []
   | APPR => constructor_to_JSON STR_ASP appr_name_constant []
   | ASPC ps => 
       constructor_to_JSON STR_ASP aspc_name_constant 
@@ -460,7 +460,7 @@ Definition ASP_to_JSON `{Stringifiable Plc, Jsonifiable ASP_ARGS} (t : ASP) : JS
 
 Definition ASP_from_JSON_map `{Stringifiable Plc, Jsonifiable ASP_ARGS}: Map string (JSON -> (Result ASP string)) := 
   [(null_name_constant, constructor_from_JSON STR_ASP (fun _ => res NULL));
-   (* (copy_name_constant, constructor_from_JSON STR_ASP (fun _ => res CPY)); *)
+   (copy_name_constant, constructor_from_JSON STR_ASP (fun _ => res CPY));
    (appr_name_constant, constructor_from_JSON STR_ASP (fun _ => res APPR));
    (aspc_name_constant, constructor_from_JSON STR_ASP 
       (fun ljs =>
@@ -493,6 +493,7 @@ try (unfold ASP_from_JSON, ASP_to_JSON, from_JSON_gen; ff;
   try (unfold aspc_name_constant in *);
   try (unfold appr_name_constant in *);
   try (unfold null_name_constant in *);
+  try (unfold copy_name_constant in *);
   try (unfold sig_name_constant in *);
   try (unfold hsh_name_constant in *);
   try (unfold enc_name_constant in *); ff).

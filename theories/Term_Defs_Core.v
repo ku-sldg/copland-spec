@@ -105,6 +105,8 @@ Inductive EvidenceT :=
 *)
 Inductive ASP :=
 | NULL: ASP
+(* the identity phrase: no dispatch, no event, evidence passes through *)
+| CPY: ASP
 | ASPC: ASP_PARAMS -> ASP
 | SIG: ASP
 | HSH: ASP
@@ -717,6 +719,7 @@ Notation "!" := (asp SIG) (in custom copland_entry at level 98).
 Notation "#" := (asp HSH) (in custom copland_entry at level 98).
 Notation "* p" := (asp (ENC p)) (in custom copland_entry at level 98).
 Notation "'{}'" := (asp NULL) (in custom copland_entry at level 98).
+Notation "'_'" := (asp CPY) (in custom copland_entry at level 98).
 (* TODO: Surely we need something more robust than they are ALL EXTD 1, but uhhhh *)
 Notation "'<<' x y z '>>'" := (asp (ASPC (asp_paramsC x (JSON_Object []) y z))) 
                       (in custom copland_entry at level 98).

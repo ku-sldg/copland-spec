@@ -173,6 +173,7 @@ Definition eval_asp `{DecEq ASP_ID} (G : GlobalContext) (a : ASP)
     (p : Plc) (e : EvidenceT) : Result EvidenceT string :=
   match a with
   | NULL => res mt_evt
+  | CPY => res e
   | ASPC params =>
     let '(asp_paramsC asp_id args) := params in
     res (asp_evt p params e)
@@ -318,6 +319,7 @@ Fixpoint events_size `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : Evidence
   | asp a => 
     match a with
     | APPR => appr_events_size G e (* appraisal does # of events based on ev type *)
+    | CPY => res 0
     | _ => res 1 (* all other ASPs do 1 event for meas *)
     end
   | att p' t1 => 
@@ -520,6 +522,7 @@ Definition asp_events `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : Evidenc
     (a : ASP) (i : nat) : Result (list Ev) string :=
   match a with
   | NULL => res ([null i p])
+  | CPY => res []
   | ASPC ps => res ([umeas i p ps e])
   | APPR => appr_events G p e i
   | SIG => res ([umeas i p sig_params e])
