@@ -14,30 +14,31 @@ Definition is_extend_1 (s : option EvSig) : bool :=
   | _ => false
   end.
 
-Definition is_replace_1 (s : option EvSig) : bool :=
-  match s with
-  | Some (ev_arrow (REPLACE (exist _ 1 _)) _) => true
-  | _ => false
-  end.
-
 (* Measurement: sig over (nonce beside the measurements), slot 1.
-   Appraisal: sig over (a REPLACE-1 digest beside (check_nonce over the
-   appraiser's nonce beside the rest)), slot 3. *)
+   Appraisal: sig over (L beside (check_nonce over the appraiser's nonce
+   beside the rest)), slot 2 + |L|, where L is the appraiser's provenance
+   block over the binding digest and |L| its denotation size. *)
+Local Opaque evt_stack_denotation_size.
+
 Definition nonce_shape (G : GlobalContext) (et : EvidenceT) : option (N_ID * nat) :=
   match normalize_ev G et with
   | asp_evt _ (asp_paramsC sid _) (split_evt (nonce_evt n) _) =>
       if dec_eq sid sig_aspid
       then if is_extend_1 ((asp_types G) ![ sig_aspid ]) then Some (n, 1) else None
       else None
+  (* appraisal: the left branch L is the appraiser's provenance block over
+     the binding digest; its size comes from the denotation, not from its shape *)
   | asp_evt _ (asp_paramsC sid _)
-      (split_evt (asp_evt _ (asp_paramsC hid _) _)
-                 (split_evt (asp_evt _ (asp_paramsC cid _) (nonce_evt k)) _)) =>
+      (split_evt L (split_evt (asp_evt _ (asp_paramsC cid _) (nonce_evt k)) _)) =>
       if dec_eq sid sig_aspid
       then if dec_eq cid check_nonce_aspid
       then if is_extend_1 ((asp_types G) ![ sig_aspid ])
-      then if is_replace_1 ((asp_types G) ![ hid ])
       then if is_extend_1 ((asp_types G) ![ check_nonce_aspid ])
-      then Some (k, 3) else None else None else None else None else None
+      then match evt_stack_denotation_size G L with
+           | inleft (existT _ nL _) => Some (k, S (S nL))
+           | inright _ => None
+           end
+      else None else None else None else None
   | _ => None
   end.
 
@@ -68,17 +69,6 @@ Proof.
   destruct r as [| s rest]; simpl in *; try (ltac1:(congruence)).
   exists s; exists rest; split > [ reflexivity | () ].
   ltac1:(assert (n = Datatypes.length rest) by lia); subst; assumption.
-Qed.
-
-Lemma replace_1_slot : forall G p aid args e' (r : RawEv),
-  is_replace_1 ((asp_types G) ![ aid ]) = true ->
-  evt_stack_denotation G (asp_evt p (asp_paramsC aid args) e') (length r) ->
-  { d & r = [d] }.
-Proof.
-  intros G p aid args e' r Hsig Hden.
-  invc Hden; unfold is_replace_1 in Hsig; ff.
-  destruct r as [| d [| x rest]]; simpl in *; try (ltac1:(congruence)).
-  exists d; reflexivity.
 Qed.
 
 Lemma nonce_1_slot : forall G n (r : RawEv),
@@ -117,26 +107,36 @@ Proof.
   exists s; exists b; exists r2; split; ff.
 Qed.
 
-Theorem appraisal_nonce_slot : forall G p pd pc args argsd argsc hid D k Y (r : RawEv),
+Lemma nth_error_after : forall A (s v b : A) l rest,
+  nth_error (s :: (l ++ v :: b :: rest)%list) (S (S (length l))) = Some b.
+Proof.
+  intros A s v b l rest.
+  change (nth_error (l ++ v :: b :: rest)%list (S (length l)) = Some b).
+  rewrite nth_error_app2 > [ | ltac1:(lia) ].
+  ltac1:(assert (Hidx : S (Datatypes.length l) - Datatypes.length l = 1) by lia).
+  rewrite Hidx; reflexivity.
+Qed.
+
+Theorem appraisal_nonce_slot : forall G p pc args argsc L k Y (r : RawEv) nL,
   is_extend_1 ((asp_types G) ![ sig_aspid ]) = true ->
-  is_replace_1 ((asp_types G) ![ hid ]) = true ->
   is_extend_1 ((asp_types G) ![ check_nonce_aspid ]) = true ->
+  evt_stack_denotation G L nL ->
   evt_stack_denotation G
     (asp_evt p (asp_paramsC sig_aspid args)
-      (split_evt (asp_evt pd (asp_paramsC hid argsd) D)
-                 (split_evt (asp_evt pc (asp_paramsC check_nonce_aspid argsc) (nonce_evt k)) Y)))
+      (split_evt L (split_evt (asp_evt pc (asp_paramsC check_nonce_aspid argsc) (nonce_evt k)) Y)))
     (length r) ->
-  { s & { d & { v & { b & { rest &
-    ((r = s :: d :: v :: b :: rest) * evt_stack_denotation G Y (length rest))%type } } } } }.
+  { s & { l & { v & { b & { rest &
+    ((r = s :: (l ++ v :: b :: rest)%list) * (length l = nL) *
+     evt_stack_denotation G Y (length rest))%type } } } } }.
 Proof.
-  intros G p pd pc args argsd argsc hid D k Y r Hsig Hdig Hchk Hden.
+  intros G p pc args argsc L k Y r nL Hsig Hchk HL Hden.
   eapply extend_1_slot in Hden as [s [rest [? Hs]]]; eauto; subst.
-  eapply split_slots in Hs as [r1 [r2 [[? Hd] Hr]]]; subst.
-  eapply replace_1_slot in Hd as [d ?]; eauto; subst.
+  eapply split_slots in Hs as [r1 [r2 [[? Hl] Hr]]]; subst.
   eapply split_slots in Hr as [r3 [r4 [[? Hc] HY]]]; subst.
   eapply extend_1_slot in Hc as [v [r5 [? Hn]]]; eauto; subst.
   eapply nonce_1_slot in Hn as [b ?]; subst.
-  exists s; exists d; exists v; exists b; exists r4; split; ff.
+  exists s; exists r1; exists v; exists b; exists r4; repeat split; try assumption; try reflexivity.
+  eapply evt_stack_denotation_deterministic > [ eapply Hl | eapply HL ].
 Qed.
 
 (* What a result means: the raw evidence has the size the type denotes, the
@@ -149,13 +149,13 @@ Theorem nonce_slot_sound : forall G et (r : RawEv) nid bs,
       ((normalize_ev G et = asp_evt p (asp_paramsC sig_aspid args) (split_evt (nonce_evt nid) X)) *
        (r = s :: b :: rest) * (bs = [b]) *
        evt_stack_denotation G X (length rest))%type } } } } } }
-  + { p & { pd & { pc & { args & { argsd & { argsc & { hid & { D & { Y &
-    { s & { d & { v & { b & { rest &
+  + { p & { pc & { args & { argsc & { L & { Y &
+    { s & { l & { v & { b & { rest &
       ((normalize_ev G et = asp_evt p (asp_paramsC sig_aspid args)
-          (split_evt (asp_evt pd (asp_paramsC hid argsd) D)
-                     (split_evt (asp_evt pc (asp_paramsC check_nonce_aspid argsc) (nonce_evt nid)) Y))) *
-       (r = s :: d :: v :: b :: rest) * (bs = [b]) *
-       evt_stack_denotation G Y (length rest))%type } } } } } } } } } } } } } } ).
+          (split_evt L (split_evt (asp_evt pc (asp_paramsC check_nonce_aspid argsc) (nonce_evt nid)) Y))) *
+       (r = s :: (l ++ v :: b :: rest)%list) * (bs = [b]) *
+       evt_stack_denotation G L (length l) *
+       evt_stack_denotation G Y (length rest))%type } } } } } } } } } } } ).
 Proof.
   intros G et r nid bs Hslot.
   unfold nonce_slot in Hslot.
@@ -168,8 +168,9 @@ Proof.
   destruct (normalize_ev G et) as [ | | p [sid args] e0 | | | ] eqn:Hnorm;
     try (simpl in Hslot; ltac1:(congruence)).
   destruct e0 as [ | | | | | e1 e2 ]; try (simpl in Hslot; ltac1:(congruence)).
-  destruct e1 as [ | n1 | pd [hid argsd] D | | | ]; try (simpl in Hslot; ltac1:(congruence)).
-  - (* measurement *)
+  (* the left branch: a nonce is the measurement shape, anything else the appraisal's L *)
+  destruct e1 as [ | n1 | pd [hid argsd] D | | | ].
+  2: {
     destruct (dec_eq sid sig_aspid) > [ subst | simpl in Hslot; ltac1:(congruence) ].
     destruct (is_extend_1 ((asp_types G) ![ sig_aspid ])) eqn:Heq1
       > [ | simpl in Hslot; ltac1:(congruence) ].
@@ -177,20 +178,25 @@ Proof.
     eapply measurement_nonce_slot in Hden' as [s [b [rest [Hr HX]]]]; eauto; subst.
     simpl in Hslot; invc Hslot.
     left; repeat eexists; ff; try assumption.
-  - (* appraisal *)
-    destruct e2 as [ | | | | | e3 e4 ]; try (simpl in Hslot; ltac1:(congruence)).
-    destruct e3 as [ | | pc [cid argsc] e5 | | | ]; try (simpl in Hslot; ltac1:(congruence)).
-    destruct e5 as [ | k | | | | ]; try (simpl in Hslot; ltac1:(congruence)).
-    destruct (dec_eq sid sig_aspid) > [ subst | simpl in Hslot; ltac1:(congruence) ].
-    destruct (dec_eq cid check_nonce_aspid) > [ subst | simpl in Hslot; ltac1:(congruence) ].
+  }
+  all: Control.enter (fun () =>
+    destruct e2 as [ | | | | | e3 e4 ]; try (simpl in Hslot; ltac1:(congruence));
+    destruct e3 as [ | | pc [cid argsc] e5 | | | ]; try (simpl in Hslot; ltac1:(congruence));
+    destruct e5 as [ | k | | | | ]; try (simpl in Hslot; ltac1:(congruence));
+    destruct (dec_eq sid sig_aspid) > [ subst | simpl in Hslot; ltac1:(congruence) ];
+    destruct (dec_eq cid check_nonce_aspid) > [ subst | simpl in Hslot; ltac1:(congruence) ];
     destruct (is_extend_1 ((asp_types G) ![ sig_aspid ])) eqn:Heq1
-      > [ | simpl in Hslot; ltac1:(congruence) ].
-    destruct (is_replace_1 ((asp_types G) ![ hid ])) eqn:Heq2
-      > [ | simpl in Hslot; ltac1:(congruence) ].
+      > [ | simpl in Hslot; ltac1:(congruence) ];
     destruct (is_extend_1 ((asp_types G) ![ check_nonce_aspid ])) eqn:Heq3
-      > [ | simpl in Hslot; ltac1:(congruence) ].
-    simpl in Hslot.
-    eapply appraisal_nonce_slot in Hden' as [s [d [v [b [rest [Hr HY]]]]]]; eauto; subst.
-    simpl in Hslot; invc Hslot.
-    right; repeat eexists; ff; try assumption.
+      > [ | simpl in Hslot; ltac1:(congruence) ];
+    simpl in Hslot;
+    lazy_match! Constr.type (Control.hyp @Hslot) with
+    | context [ evt_stack_denotation_size ?g ?l ] =>
+        destruct (evt_stack_denotation_size $g $l) as [[nL HL] | Hno] eqn:Hsz
+          > [ try (rewrite Hsz in Hslot); cbv beta iota in Hslot
+            | try (rewrite Hsz in Hslot); cbv beta iota in Hslot; ltac1:(congruence) ]
+    end;
+    eapply appraisal_nonce_slot in Hden' as [s [l [v [b [rest [[Hr Hlen] HY]]]]]] > [ | eauto | eauto | eapply HL ]; subst;
+    rewrite nth_error_after in Hslot; invc Hslot;
+    right; repeat eexists; ff; try assumption).
 Qed.
