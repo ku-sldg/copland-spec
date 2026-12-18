@@ -1,7 +1,80 @@
-(* Elaboration of [prov t]: the CVM applies it once at intake, and the
-   semantics of a written term is the core semantics of its elaboration. *)
+(* [prov t] is a surface form: the Term JSON decoder (Term_Defs_Core_Typeclasses)
+   elaborates it into core measurements, so the core semantics never see it.
+   The prov:* ids are served by the executor itself, not by ASP binaries. *)
 From RocqCandy Require Import All.
+From RocqJSON Require Import JSON.
 From CoplandSpec Require Import Term_Defs_Core Built_In_Params.
+
+Local Open Scope string_scope.
+
+(** * The built-in ids and their parameters. *)
+Definition prov_self_aspid    : ASP_ID := "prov:self".
+Definition prov_version_aspid : ASP_ID := "prov:version".
+Definition prov_input_aspid   : ASP_ID := "prov:input".
+Definition prov_asp_aspid     : ASP_ID := "prov:asp".
+
+Definition prov_aspids : list ASP_ID :=
+  [prov_self_aspid; prov_version_aspid; prov_input_aspid; prov_asp_aspid].
+
+(* Args name what is measured, never a runtime value, so [eval] predicts the type. *)
+Definition prov_input_key : string := "input".
+Definition prov_asp_key   : string := "asp".
+
+Definition prov_input_params (which : string) : ASP_PARAMS :=
+  asp_paramsC prov_input_aspid (JSON_Object [(prov_input_key, JSON_String which)]).
+
+Definition prov_asp_params (a : ASP_ID) : ASP_PARAMS :=
+  asp_paramsC prov_asp_aspid (JSON_Object [(prov_asp_key, JSON_String a)]).
+
+(* The executor measurements, in execution order: its binary, its release,
+   then the four request documents. *)
+Definition prov_inputs : list string := ["manifest"; "session"; "term"; "evidence"].
+
+Definition prov_stack_slots : list ASP_PARAMS :=
+  asp_paramsC prov_self_aspid (JSON_Object [])
+  :: asp_paramsC prov_version_aspid (JSON_Object [])
+  :: map prov_input_params prov_inputs.
+
+Definition prov_evsig : EvSig := ev_arrow (EXTEND (exist _ 1 Nat.lt_0_1) InNone) [].
+
+(* Context fragment the executor merges into every session; every prov:* value
+   is a golden comparison. *)
+Definition prov_appr_aspid : ASP_ID := "goldenbytes_appr".
+Definition prov_builtin_types : ASP_Type_Env :=
+  map (fun aid => (aid, prov_evsig)) prov_aspids.
+Definition prov_builtin_comps : ASP_Compat_MapT :=
+  map (fun aid => (aid, prov_appr_aspid)) prov_aspids.
+
+(** * Surface terms: the core grammar plus [sprov]. *)
+Inductive STerm :=
+| sasp : ASP -> STerm
+| satt : Plc -> STerm -> STerm
+| slseq : STerm -> STerm -> STerm
+| sbseq : ev_path -> STerm -> STerm -> STerm
+| sbpar : ev_path -> STerm -> STerm -> STerm
+| sprov : STerm -> STerm.
+
+Fixpoint embed (t : Term) : STerm :=
+  match t with
+  | asp a => sasp a
+  | att q t' => satt q (embed t')
+  | lseq t1 t2 => slseq (embed t1) (embed t2)
+  | bseq ep t1 t2 => sbseq ep (embed t1) (embed t2)
+  | bpar ep t1 t2 => sbpar ep (embed t1) (embed t2)
+  end.
+
+(* Drops every block: nested blocks collapse into the outermost one. *)
+Fixpoint strip (t : STerm) : Term :=
+  match t with
+  | sasp a => asp a
+  | satt q t' => att q (strip t')
+  | slseq t1 t2 => lseq (strip t1) (strip t2)
+  | sbseq ep t1 t2 => bseq ep (strip t1) (strip t2)
+  | sbpar ep t1 t2 => bpar ep (strip t1) (strip t2)
+  | sprov t' => strip t'
+  end.
+
+(** * Elaboration. *)
 
 (* The id the dispatcher resolves for an ASP, if it dispatches at all. *)
 Definition dispatch_id (a : ASP) : option ASP_ID :=
@@ -15,11 +88,11 @@ Definition dispatch_id (a : ASP) : option ASP_ID :=
 
 Definition meas (aid : ASP_ID) : Term := asp (ASPC (prov_asp_params aid)).
 
-(* Served by the CVM itself, never measured: a client may write one bare. *)
+(* Served by the executor, never measured: a client may write one bare. *)
 Definition is_prov_id (aid : ASP_ID) : bool :=
   existsb (fun x => if dec_eq x aid then true else false) prov_aspids.
 
-(* Applied to [prov]-free terms only (see [prov_elab]). *)
+(* Each dispatched ASP has its binary measured right before it runs. *)
 Fixpoint measure (t : Term) : Term :=
   match t with
   | asp a =>
@@ -31,31 +104,10 @@ Fixpoint measure (t : Term) : Term :=
   | lseq t1 t2 => lseq (measure t1) (measure t2)
   | bseq ep t1 t2 => bseq ep (measure t1) (measure t2)
   | bpar ep t1 t2 => bpar ep (measure t1) (measure t2)
-  | prov t' => measure t'
   end.
 
-Fixpoint prov_free (t : Term) : bool :=
-  match t with
-  | asp _ => true
-  | att _ t' => prov_free t'
-  | lseq t1 t2 | bseq _ t1 t2 | bpar _ t1 t2 => prov_free t1 && prov_free t2
-  | prov _ => false
-  end.
-
-(* Nested blocks collapse into the outermost one. *)
-Fixpoint strip_prov (t : Term) : Term :=
-  match t with
-  | asp a => asp a
-  | att q t' => att q (strip_prov t')
-  | lseq t1 t2 => lseq (strip_prov t1) (strip_prov t2)
-  | bseq ep t1 t2 => bseq ep (strip_prov t1) (strip_prov t2)
-  | bpar ep t1 t2 => bpar ep (strip_prov t1) (strip_prov t2)
-  | prov t' => strip_prov t'
-  end.
-
-(* The stack measurements as a branch beside [t], so [t] receives exactly
-   the evidence it would have received without [prov] (as [measure] does
-   for each ASP). All six are [InNone]: the paths carry no value. *)
+(* The stack as a branch beside [t], so [t] receives exactly the evidence it
+   would have received without the block. All slots are [InNone]. *)
 Fixpoint stack_of (ss : list ASP_PARAMS) : Term :=
   match ss with
   | [] => asp NULL
@@ -69,50 +121,32 @@ Fixpoint stack_of (ss : list ASP_PARAMS) : Term :=
 Definition stack_beside (t : Term) : Term :=
   bseq right_path (stack_of prov_stack_slots) t.
 
-Fixpoint prov_elab (t : Term) : Term :=
+Fixpoint elab (t : STerm) : Term :=
   match t with
-  | asp a => asp a
-  | att q t' => att q (prov_elab t')
-  | lseq t1 t2 => lseq (prov_elab t1) (prov_elab t2)
-  | bseq ep t1 t2 => bseq ep (prov_elab t1) (prov_elab t2)
-  | bpar ep t1 t2 => bpar ep (prov_elab t1) (prov_elab t2)
-  | prov t' => stack_beside (measure (strip_prov t'))
+  | sasp a => asp a
+  | satt q t' => att q (elab t')
+  | slseq t1 t2 => lseq (elab t1) (elab t2)
+  | sbseq ep t1 t2 => bseq ep (elab t1) (elab t2)
+  | sbpar ep t1 t2 => bpar ep (elab t1) (elab t2)
+  | sprov t' => stack_beside (measure (strip t'))
   end.
 
-Lemma strip_prov_free : forall t, prov_free (strip_prov t) = true.
+Lemma strip_embed : forall t, strip (embed t) = t.
 Proof.
-  induction t; simpl; try reflexivity; try assumption;
-  rewrite IHt1, IHt2; reflexivity.
+  induction t; simpl; try reflexivity;
+  try (rewrite IHt; reflexivity); rewrite IHt1, IHt2; reflexivity.
 Qed.
 
-Lemma measure_free : forall t, prov_free t = true -> prov_free (measure t) = true.
+(* A core term is its own elaboration. *)
+Theorem elab_embed : forall t, elab (embed t) = t.
 Proof.
-  induction t; simpl; intros H; try discriminate.
-  - destruct (dispatch_id a) as [aid|] > [ destruct (is_prov_id aid); reflexivity | reflexivity ].
-  - eapply IHt; assumption.
-  - ltac1:(apply Bool.andb_true_iff in H; destruct H as [H1 H2]); rewrite IHt1, IHt2; auto.
-  - ltac1:(apply Bool.andb_true_iff in H; destruct H as [H1 H2]); rewrite IHt1, IHt2; auto.
-  - ltac1:(apply Bool.andb_true_iff in H; destruct H as [H1 H2]); rewrite IHt1, IHt2; auto.
+  induction t; simpl; try reflexivity;
+  try (rewrite IHt; reflexivity); rewrite IHt1, IHt2; reflexivity.
 Qed.
 
-Lemma stack_beside_free : forall t, prov_free t = true -> prov_free (stack_beside t) = true.
-Proof. intros; unfold stack_beside; simpl; assumption. Qed.
+(* One stack per block and one measurement per ASP: a block inside a block is
+   the outer block. *)
+Theorem elab_nested : forall t, elab (sprov (sprov t)) = elab (sprov t).
+Proof. reflexivity. Qed.
 
-Theorem prov_elab_free : forall t, prov_free (prov_elab t) = true.
-Proof.
-  induction t; simpl; try reflexivity; try assumption;
-  try (rewrite IHt1, IHt2; reflexivity).
-  eapply stack_beside_free; eapply measure_free; eapply strip_prov_free.
-Qed.
-
-Theorem prov_elab_id : forall t, prov_free t = true -> prov_elab t = t.
-Proof.
-  induction t; simpl; intros H; try reflexivity; try discriminate.
-  - rewrite IHt > [ reflexivity | assumption ].
-  - ltac1:(apply Bool.andb_true_iff in H; destruct H as [H1 H2]); rewrite IHt1, IHt2; auto.
-  - ltac1:(apply Bool.andb_true_iff in H; destruct H as [H1 H2]); rewrite IHt1, IHt2; auto.
-  - ltac1:(apply Bool.andb_true_iff in H; destruct H as [H1 H2]); rewrite IHt1, IHt2; auto.
-Qed.
-
-Corollary prov_elab_idem : forall t, prov_elab (prov_elab t) = prov_elab t.
-Proof. intros; eapply prov_elab_id; eapply prov_elab_free. Qed.
+Close Scope string_scope.

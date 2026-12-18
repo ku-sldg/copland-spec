@@ -140,9 +140,7 @@ Inductive Term :=
 | att: Plc -> Term -> Term
 | lseq: Term -> Term -> Term
 | bseq: ev_path -> Term -> Term -> Term
-| bpar: ev_path -> Term -> Term -> Term
-(* run with provenance; elaborated away before the core semantics (Prov_Elab.v) *)
-| prov: Term -> Term.
+| bpar: ev_path -> Term -> Term -> Term.
 
 Definition EvidenceT_depth : EvidenceT -> nat :=
   fix F e :=
