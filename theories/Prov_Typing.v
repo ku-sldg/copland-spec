@@ -39,11 +39,11 @@ Qed.
    whatever the measured core term types to. *)
 Theorem tc_prov : forall G p e t e',
   (forall aid, In aid prov_aspids -> (asp_types G) ![ aid ] = Some prov_evsig) ->
-  typeof G p e (measure (strip t)) e' ->
+  typeof G p e (asp_prov (strip_sprov t)) e' ->
   typeof G p e (elab (sprov t)) (split_evt (prov_stack_evt p) e').
 Proof.
   intros G p e t e' Hctx Ht.
-  change (elab (sprov t)) with (bseq right_path (stack_of prov_stack_slots) (measure (strip t))).
+  change (elab (sprov t)) with (bseq right_path (stack_of prov_stack_slots) (asp_prov (strip_sprov t))).
   unfold prov_stack_evt; eapply tc_bseq.
   - change (proc_ev_path_left right_path e) with mt_evt.
     eapply tc_stack > [ | discriminate ].

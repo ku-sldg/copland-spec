@@ -64,14 +64,14 @@ Fixpoint embed (t : Term) : STerm :=
   end.
 
 (* Drops every block: nested blocks collapse into the outermost one. *)
-Fixpoint strip (t : STerm) : Term :=
+Fixpoint strip_sprov (t : STerm) : Term :=
   match t with
   | sasp a => asp a
-  | satt q t' => att q (strip t')
-  | slseq t1 t2 => lseq (strip t1) (strip t2)
-  | sbseq ep t1 t2 => bseq ep (strip t1) (strip t2)
-  | sbpar ep t1 t2 => bpar ep (strip t1) (strip t2)
-  | sprov t' => strip t'
+  | satt q t' => att q (strip_sprov t')
+  | slseq t1 t2 => lseq (strip_sprov t1) (strip_sprov t2)
+  | sbseq ep t1 t2 => bseq ep (strip_sprov t1) (strip_sprov t2)
+  | sbpar ep t1 t2 => bpar ep (strip_sprov t1) (strip_sprov t2)
+  | sprov t' => strip_sprov t'
   end.
 
 (** * Elaboration. *)
@@ -93,17 +93,17 @@ Definition is_prov_id (aid : ASP_ID) : bool :=
   existsb (fun x => if dec_eq x aid then true else false) prov_aspids.
 
 (* Each dispatched ASP has its binary measured right before it runs. *)
-Fixpoint measure (t : Term) : Term :=
+Fixpoint asp_prov (t : Term) : Term :=
   match t with
   | asp a =>
       match dispatch_id a with
       | Some aid => if is_prov_id aid then asp a else bseq right_path (meas aid) (asp a)
       | None => asp a
       end
-  | att q t' => att q (measure t')
-  | lseq t1 t2 => lseq (measure t1) (measure t2)
-  | bseq ep t1 t2 => bseq ep (measure t1) (measure t2)
-  | bpar ep t1 t2 => bpar ep (measure t1) (measure t2)
+  | att q t' => att q (asp_prov t')
+  | lseq t1 t2 => lseq (asp_prov t1) (asp_prov t2)
+  | bseq ep t1 t2 => bseq ep (asp_prov t1) (asp_prov t2)
+  | bpar ep t1 t2 => bpar ep (asp_prov t1) (asp_prov t2)
   end.
 
 (* The stack as a branch beside [t], so [t] receives exactly the evidence it
@@ -118,7 +118,7 @@ Fixpoint stack_of (ss : list ASP_PARAMS) : Term :=
       end
   end.
 
-Definition stack_beside (t : Term) : Term :=
+Definition cvm_prov (t : Term) : Term :=
   bseq right_path (stack_of prov_stack_slots) t.
 
 Fixpoint elab (t : STerm) : Term :=
@@ -128,10 +128,10 @@ Fixpoint elab (t : STerm) : Term :=
   | slseq t1 t2 => lseq (elab t1) (elab t2)
   | sbseq ep t1 t2 => bseq ep (elab t1) (elab t2)
   | sbpar ep t1 t2 => bpar ep (elab t1) (elab t2)
-  | sprov t' => stack_beside (measure (strip t'))
+  | sprov t' => cvm_prov (asp_prov (strip_sprov t'))
   end.
 
-Lemma strip_embed : forall t, strip (embed t) = t.
+Lemma strip_sprov_embed : forall t, strip_sprov (embed t) = t.
 Proof.
   induction t; simpl; try reflexivity;
   try (rewrite IHt; reflexivity); rewrite IHt1, IHt2; reflexivity.
