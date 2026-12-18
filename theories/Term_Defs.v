@@ -32,8 +32,12 @@ Definition appr_procedure' `{DecEq ASP_ID} (G : GlobalContext) (p : Plc)
   then (match e with
   (* Simple case, we do nothing on appraise of mt *)
   | mt_evt => res mt_evt
-  (* Simple as well, we utilize primitive nonce checking procedure *)
-  | nonce_evt n => res (asp_evt p check_nonce_params ev_out)
+  (* The primitive nonce check, with the args the context holds for this nonce id *)
+  | nonce_evt n => 
+    match (nonce_args G) ![ n ] with
+    | None => err err_str_nonce_no_args
+    | Some args => res (asp_evt p (check_nonce_params args) ev_out)
+    end
   (* In this case, it is a bit more complex.
     Basically we have 3 main "types" of ASPs:
     - "REPLACE": In the case of a replace, we can only use the asp's dual
@@ -104,19 +108,20 @@ Module Testing.
 
   Definition enc'_aspid : ASP_ID := "enc'_aspid"%string.
 
-  Example appr_procedure_ex1 : forall G p,
-    appr_procedure G p (nonce_evt 1) = res (asp_evt p check_nonce_params (nonce_evt 1)).
+  Example appr_procedure_ex1 : forall types comps p a1,
+    appr_procedure (Build_GlobalContext _ types comps [(1, a1)]) p (nonce_evt 1) =
+    res (asp_evt p (check_nonce_params a1) (nonce_evt 1)).
   Proof.
     ff.
   Qed.
 
-  Example appr_procedure_ex2 : forall G p attrs,
-    lookup enc_aspid (asp_types G) = Some (ev_arrow (WRAP (exist _ 1 Nat.lt_0_1)) attrs) ->
-    lookup enc_aspid (asp_comps G) = Some enc'_aspid ->
-    lookup enc'_aspid (asp_types G) = Some (ev_arrow UNWRAP attrs) ->
-    appr_procedure G p (asp_evt p (enc_params p) (nonce_evt 1)) = 
+  Example appr_procedure_ex2 : forall types comps p attrs a1,
+    lookup enc_aspid types = Some (ev_arrow (WRAP (exist _ 1 Nat.lt_0_1)) attrs) ->
+    lookup enc_aspid comps = Some enc'_aspid ->
+    lookup enc'_aspid types = Some (ev_arrow UNWRAP attrs) ->
+    appr_procedure (Build_GlobalContext _ types comps [(1, a1)]) p (asp_evt p (enc_params p) (nonce_evt 1)) = 
     res (
-      asp_evt p check_nonce_params (
+      asp_evt p (check_nonce_params a1) (
       asp_evt p (asp_paramsC enc'_aspid (enc_aspargs p))
         (asp_evt p (enc_params p) (nonce_evt 1)))
     ).
@@ -125,30 +130,30 @@ Module Testing.
     ff with a, r, u, l; unfold equiv_EvidenceT in *; ff.
   Qed.
 
-  Example appr_procedure_ex3 : forall G p,
-    appr_procedure G p (split_evt (nonce_evt 1) (nonce_evt 2)) =
+  Example appr_procedure_ex3 : forall types comps p a1 a2,
+    appr_procedure (Build_GlobalContext _ types comps [(1, a1); (2, a2)]) p (split_evt (nonce_evt 1) (nonce_evt 2)) =
     res (
       split_evt 
-        (asp_evt p check_nonce_params (left_evt (split_evt (nonce_evt 1) (nonce_evt 2))))
-        (asp_evt p check_nonce_params (right_evt (split_evt (nonce_evt 1) (nonce_evt 2))))
+        (asp_evt p (check_nonce_params a1) (left_evt (split_evt (nonce_evt 1) (nonce_evt 2))))
+        (asp_evt p (check_nonce_params a2) (right_evt (split_evt (nonce_evt 1) (nonce_evt 2))))
     ).
   Proof.
-    reflexivity.
+    ff.
   Qed.
 
-  Example appr_procedure_ex4 : forall G p attrs,
-    lookup enc_aspid (asp_types G) = Some (ev_arrow (WRAP (exist _ 1 Nat.lt_0_1)) attrs) ->
-    lookup enc_aspid (asp_comps G) = Some enc'_aspid ->
-    lookup enc'_aspid (asp_types G) = Some (ev_arrow UNWRAP attrs) ->
-    appr_procedure G p (asp_evt p (enc_params p) (split_evt (nonce_evt 1) (nonce_evt 2))) = res (split_evt 
-      (asp_evt p check_nonce_params 
+  Example appr_procedure_ex4 : forall types comps p attrs a1 a2,
+    lookup enc_aspid types = Some (ev_arrow (WRAP (exist _ 1 Nat.lt_0_1)) attrs) ->
+    lookup enc_aspid comps = Some enc'_aspid ->
+    lookup enc'_aspid types = Some (ev_arrow UNWRAP attrs) ->
+    appr_procedure (Build_GlobalContext _ types comps [(1, a1); (2, a2)]) p (asp_evt p (enc_params p) (split_evt (nonce_evt 1) (nonce_evt 2))) = res (split_evt 
+      (asp_evt p (check_nonce_params a1) 
         (left_evt 
           (asp_evt p (asp_paramsC enc'_aspid (enc_aspargs p)) 
             (asp_evt p (enc_params p) (split_evt (nonce_evt 1) (nonce_evt 2)))
           )
         )
       )
-      (asp_evt p check_nonce_params 
+      (asp_evt p (check_nonce_params a2) 
         (right_evt 
           (asp_evt p (asp_paramsC enc'_aspid (enc_aspargs p)) 
             (asp_evt p (enc_params p) (split_evt (nonce_evt 1) (nonce_evt 2)))
@@ -168,6 +173,7 @@ Definition eval_asp `{DecEq ASP_ID} (G : GlobalContext) (a : ASP)
     (p : Plc) (e : EvidenceT) : Result EvidenceT string :=
   match a with
   | NULL => res mt_evt
+  | CPY => res e
   | ASPC params =>
     let '(asp_paramsC asp_id args) := params in
     res (asp_evt p params e)
@@ -312,6 +318,7 @@ Fixpoint events_size `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : Evidence
   | asp a => 
     match a with
     | APPR => appr_events_size G e (* appraisal does # of events based on ev type *)
+    | CPY => res 0
     | _ => res 1 (* all other ASPs do 1 event for meas *)
     end
   | att p' t1 => 
@@ -354,8 +361,11 @@ Definition appr_events' `{DecEq ASP_ID} (G : GlobalContext) (p : Plc)
   fix F (e ev_out : EvidenceT) (i : nat) : Result (list Ev) string :=
   match e with
   | mt_evt => res []
-  | nonce_evt n => res [umeas i p check_nonce_params ev_out]
-  (* (nonce_evt n)] *)
+  | nonce_evt n => 
+    match (nonce_args G) ![ n ] with
+    | None => err err_str_nonce_no_args
+    | Some args => res [umeas i p (check_nonce_params args) ev_out]
+    end
   | asp_evt p' ps e' => 
     let '(asp_paramsC asp_id args) := ps in
     match ((asp_comps G) ![ asp_id ]) with
@@ -510,6 +520,7 @@ Definition asp_events `{DecEq ASP_ID} (G : GlobalContext) (p : Plc) (e : Evidenc
     (a : ASP) (i : nat) : Result (list Ev) string :=
   match a with
   | NULL => res ([null i p])
+  | CPY => res []
   | ASPC ps => res ([umeas i p ps e])
   | APPR => appr_events G p e i
   | SIG => res ([umeas i p sig_params e])

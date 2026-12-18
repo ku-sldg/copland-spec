@@ -56,6 +56,7 @@ Definition err_str_asp_bad_size `{Stringifiable nat} (got expect : nat) :=
   " but received input of size " ++ to_string got ++ "\n".
 
 (* Global Context Errors *)
+Definition err_str_nonce_no_args := "nonce id has no check_nonce args in the context".
 Definition err_str_asp_no_type_sig := 
   "ASP Type signature not found in the Global Context".
 
@@ -136,3 +137,7 @@ Definition err_str_split_evidence_not_split := "Error in appraisal procedure com
 Definition err_str_json_attr_unrecognized := "JSON: Attribute unrecognized in JSON object".
 Opaque err_str_json_attr_unrecognized.
 
+
+(* Nonce slot extraction *)
+Definition err_str_nonce_slot_size := "nonce slot: the raw evidence does not match the size the evidence type denotes".
+Definition err_str_nonce_slot_shape := "nonce slot: the evidence type is neither the measurement nor the appraisal package shape".

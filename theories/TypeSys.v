@@ -938,6 +938,8 @@ We outlaw NULL
 | tc_null : forall p e,
     typeof G (cop_phrase p e (asp NULL)) mt_evt 
 *)
+| tc_cpy : forall p e,
+    typeof G p e (asp CPY) e
 | tc_sig : forall p e n attrs nlt,
     evt_stack_denotation G e n ->
     1 <= n -> (* cannot sign empty evidence *)
@@ -1002,10 +1004,12 @@ We outlaw NULL
 | tc_appr_mt : forall p e,
     normalize_ev G e = mt_evt ->
     typeof G p e (asp APPR) e
-| tc_appr_nonce : forall p e n attrs nlt,
+| tc_appr_nonce : forall p e n args attrs nlt,
     normalize_ev G e = nonce_evt n ->
-    (asp_types G) ![ check_nonce_aspid ] = Some (ev_arrow (REPLACE (exist _ 1 nlt)) attrs) ->
-    typeof G p e (asp APPR) (asp_evt p check_nonce_params e)
+    (nonce_args G) ![ n ] = Some args ->
+    (* check_nonce is built in: EXTEND 1 InAll, the verdict over the retained nonce *)
+    (asp_types G) ![ check_nonce_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 nlt) InAll) attrs) ->
+    typeof G p e (asp APPR) (asp_evt p (check_nonce_params args) e)
 | tc_appr_asp_unwrap_wrap : forall p p' e e''' aid args e' appr_id attrs attrs' e'' nv,
     (* ensure that previous parts typechecking also succeeds *)
     typeof G p e' (asp APPR) e''' ->
@@ -1142,7 +1146,7 @@ Proof.
     ff.
 
   (* Case 2: tc_appr_nonce *)
-  - exists (asp_evt p check_nonce_params e_target).
+  - eexists.
     eapply tc_appr_nonce; ff.
 
   (* Case 3: tc_appr_asp *)
@@ -1215,6 +1219,8 @@ Proof.
   - destruct a.
     * invc H.
     * invc H.
+      eexists; split > [ eapply tc_cpy | eauto ].
+    * invc H.
       + eexists.
         split.
         -- eapply tc_extend_in_none; 
@@ -1257,8 +1263,9 @@ Proof.
         -- pp (same_modulo_plc_canon_ev G _ _ H0).
           erewrite e0 in *.
           invc X; ff.
+        -- ff.
         -- pp (same_modulo_plc_canon_ev G _ _ H0).
-          erewrite e1 in *.
+          erewrite e2 in *.
           invc X; ff.
       + 
         pp (same_modulo_plc_canon_ev G _ _ H1).
@@ -1618,9 +1625,10 @@ Inductive ContextSupportsAppr (G : GlobalContext) : EvidenceT -> Type :=
   | csa_mt : forall e,
       normalize_ev G e = mt_evt ->
       ContextSupportsAppr G e
-  | csa_nonce : forall e n attrs nlt,
+  | csa_nonce : forall e n args attrs nlt,
       normalize_ev G e = nonce_evt n ->
-      (asp_types G) ![ check_nonce_aspid ] = Some (ev_arrow (REPLACE (exist _ 1 nlt)) attrs) ->
+      (nonce_args G) ![ n ] = Some args ->
+      (asp_types G) ![ check_nonce_aspid ] = Some (ev_arrow (EXTEND (exist _ 1 nlt) InAll) attrs) ->
       ContextSupportsAppr G e
   | csa_appr_asp_unwrap_wrap : forall e p' aid args e' appr_id attrs attrs' nv,
       normalize_ev G e = asp_evt p' (asp_paramsC aid args) e' ->
@@ -1731,13 +1739,12 @@ Proof.
   induction e using (normalize_ev_rect_custom G).
   - left; eapply csa_mt; normer.
   - 
-    destruct ((asp_types G) ![ check_nonce_aspid ]) eqn:?;
+    destruct ((nonce_args G) ![ n ]) eqn:Hna;
     try (right; intros HC; invc HC; normer; fail).
-    destruct e; try (right; intros HC; invc HC; normer; fail).
-    destruct e; try (right; intros HC; invc HC; normer; fail).
-    destruct n0; try (right; intros HC; invc HC; normer; fail).
-    destruct x; try (right; intros HC; invc HC; normer; fail).
-    destruct x; try (right; intros HC; invc HC; normer; fail).
+    destruct ((asp_types G) ![ check_nonce_aspid ]) as [[[n1|n1| |[x xlt] isig] attrs]|] eqn:?;
+    try (right; intros HC; invc HC; normer; fail).
+    destruct x as [|[|x]]; try (right; intros HC; invc HC; normer; fail).
+    destruct isig; try (right; intros HC; invc HC; normer; fail).
     left; eapply csa_nonce with (n := n); ff.
   - 
     ff.
@@ -1812,7 +1819,7 @@ Proof.
     exists e_orig. eapply tc_appr_mt; eauto.
     normer; ff.
   - (* csa_nonce *)
-    exists (asp_evt p_tgt check_nonce_params e_orig). 
+    eexists.
     eapply tc_appr_nonce; eauto.
     normer; ff.
   - (* csa_appr_asp_unwrap_wrap *)
@@ -2043,6 +2050,7 @@ Proof.
   unfold ordered_provenance.
   induction H.
   (* ASPs & Single paths *)
+  - exists Hole; reflexivity.
   - exists (Ctx_Asp p sig_params Hole); reflexivity.
   - exists (Ctx_Asp p hsh_params Hole); reflexivity.
   - exists (Ctx_Asp p (enc_params p') Hole); reflexivity.
@@ -2072,7 +2080,7 @@ Proof.
       exists (Ctx_Split_Branch c1 c2); ff.
   (* --- Appraisal Cases --- *)
   - (* tc_appr_mt *) exists Hole; reflexivity.
-  - (* tc_appr_nonce *) exists (Ctx_Asp p check_nonce_params Hole); reflexivity.
+  - (* tc_appr_nonce *) eexists (Ctx_Asp p (check_nonce_params _) Hole); reflexivity.
   - (* tc_appr_asp_unwrap *) 
     destruct IHtypeof2 as [c Hplug].
     exists (compose c (Ctx_Asp p (asp_paramsC appr_id args) Hole)).
@@ -2175,7 +2183,7 @@ Qed.
 Local Hint Resolve provenance_trans : prov.
 
 Example normalize_provenance :
-  provenance (Build_GlobalContext _ [] []) (split_evt (nonce_evt 1) (nonce_evt 3)) 
+  provenance (Build_GlobalContext _ [] [] []) (split_evt (nonce_evt 1) (nonce_evt 3)) 
     (split_evt (left_evt (split_evt (nonce_evt 1) (nonce_evt 2))) (nonce_evt 3)).
 Proof.
   eauto with prov.
@@ -2242,6 +2250,7 @@ Proof.
   induction t; ff.
   - destruct a.
     * invc H.
+    * invc H; eapply prov_refl.
     * invc H; eapply prov_asp; prover.
     * invc H; eapply prov_asp; prover.
     * invc H; eapply prov_asp; prover.
@@ -2286,7 +2295,7 @@ Proof.
       ((Build_GlobalContext _ [
             (sig_aspid, ev_arrow (EXTEND (exist _ 1 Nat.lt_0_1) InAll) [])
             ; (hsh_aspid, ev_arrow (REPLACE (exist _ 1 Nat.lt_0_1)) [])
-          ] []), 
+          ] [] []), 
         (nonce_evt 1), 
         (asp HSH), 
         (asp SIG),
@@ -2318,15 +2327,12 @@ Proof.
   induction e using (normalize_ev_rect_custom G).
   - left; eexists; eapply tc_appr_mt; normer.
   - 
-    destruct ((asp_types G) ![ check_nonce_aspid ]) eqn:Htype_check_nonce;
+    destruct ((nonce_args G) ![ n ]) eqn:Hna;
     try (right; intros ? HC; invc HC; normer; fail).
-    destruct e, e;
+    destruct ((asp_types G) ![ check_nonce_aspid ]) as [[[n1|n1| |[x xlt] isig] attrs]|] eqn:Htype_check_nonce;
     try (right; intros ? HC; invc HC; normer; fail).
-    destruct n0;
-    try (right; intros ? HC; invc HC; normer; fail).
-    destruct (dec_eq x 1);
-    try (right; intros ? HC; invc HC; normer; fail).
-    ff.
+    destruct x as [|[|x]]; try (right; intros ? HC; invc HC; normer; fail).
+    destruct isig; try (right; intros ? HC; invc HC; normer; fail).
     left; eexists; eapply tc_appr_nonce; normer.
   - eapply normalize_ev_done in H as ?; normer.
     * 
@@ -2546,6 +2552,7 @@ Equations? typeof_fix (G : GlobalContext) (p : Plc) (t : Term) (e : EvidenceT)
     by wf (term_size t) lt :=
   typeof_fix G p (asp APPR) e := typeof_appr_decidable G p e ;
   typeof_fix G p (asp NULL) e := (* always false *) inright (fun e' Htyp => _) ;
+  typeof_fix G p (asp CPY) e := inleft (existT _ e (tc_cpy _ _ _)) ;
   typeof_fix G p (asp SIG) e := _;
   typeof_fix G p (asp HSH) e := _;
   typeof_fix G p (asp (ENC p')) e := _;

@@ -105,6 +105,8 @@ Inductive EvidenceT :=
 *)
 Inductive ASP :=
 | NULL: ASP
+(* the identity phrase: no dispatch, no event, evidence passes through *)
+| CPY: ASP
 | ASPC: ASP_PARAMS -> ASP
 | SIG: ASP
 | HSH: ASP
@@ -116,7 +118,9 @@ Definition ASP_Compat_MapT `{DecEq ASP_ID} := Map ASP_ID ASP_ID.
 
 Record GlobalContext `{DecEq ASP_ID} := {
   asp_types: ASP_Type_Env;
-  asp_comps: ASP_Compat_MapT
+  asp_comps: ASP_Compat_MapT;
+  (* Per nonce id, the args APPR hands check_nonce (its golden). *)
+  nonce_args: Map N_ID ASP_ARGS
 }.
 
 (** Pair of EvidenceT splitters that indicate routing EvidenceT to subterms 
@@ -713,6 +717,7 @@ Notation "!" := (asp SIG) (in custom copland_entry at level 98).
 Notation "#" := (asp HSH) (in custom copland_entry at level 98).
 Notation "* p" := (asp (ENC p)) (in custom copland_entry at level 98).
 Notation "'{}'" := (asp NULL) (in custom copland_entry at level 98).
+Notation "'_'" := (asp CPY) (in custom copland_entry at level 98).
 (* TODO: Surely we need something more robust than they are ALL EXTD 1, but uhhhh *)
 Notation "'<<' x y z '>>'" := (asp (ASPC (asp_paramsC x (JSON_Object []) y z))) 
                       (in custom copland_entry at level 98).

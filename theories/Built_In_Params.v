@@ -13,9 +13,9 @@ Definition sig_params : ASP_PARAMS :=
 Global Hint Unfold sig_params : core.
 
 Definition check_nonce_aspid : ASP_ID := "check_nonce".
-Definition check_nonce_aspargs : ASP_ARGS := JSON_Object [].
-Definition check_nonce_params : ASP_PARAMS :=
-    asp_paramsC check_nonce_aspid check_nonce_aspargs.
+(* The args come from the context's nonce_args, keyed by the nonce id. *)
+Definition check_nonce_params (args : ASP_ARGS) : ASP_PARAMS :=
+    asp_paramsC check_nonce_aspid args.
 Global Hint Unfold check_nonce_params : core.
 
 Definition hsh_aspid : ASP_ID := "hsh".

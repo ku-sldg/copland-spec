@@ -1,6 +1,6 @@
 From RocqCandy Require Import All.
 
-From CoplandSpec Require Import Term_Defs_Core String_Vars.
+From CoplandSpec Require Import Term_Defs_Core String_Vars Prov_Elab.
 
 Global Instance DecEq_ASP_PARAMS `{DecEq ASP_ID, DecEq Plc, DecEq ASP_ARGS} : DecEq ASP_PARAMS.
 build_deq.
@@ -19,8 +19,8 @@ ref (Build_DecEq _ _).
 intros x; induction x;
 intros y; destruct y; ff;
 try (decdec_eq ());
-try (destruct (IHx1 y1), (IHx2 y2); ff).
-- destruct (IHx y); ff.
+try (destruct (IHx1 y1), (IHx2 y2); ff);
+try (destruct (IHx y); ff).
 Defined.
 
 Global Instance DecEq_EvidenceT `{DecEq N_ID, DecEq Plc, DecEq ASP_PARAMS} : DecEq EvidenceT.
@@ -446,7 +446,7 @@ Defined.
 Definition ASP_to_JSON `{Stringifiable Plc, Jsonifiable ASP_ARGS} (t : ASP) : JSON := 
   match t with
   | NULL => constructor_to_JSON STR_ASP null_name_constant []
-  (* | CPY => constructor_to_JSON STR_ASP copy_name_constant [] *)
+  | CPY => constructor_to_JSON STR_ASP copy_name_constant []
   | APPR => constructor_to_JSON STR_ASP appr_name_constant []
   | ASPC ps => 
       constructor_to_JSON STR_ASP aspc_name_constant 
@@ -460,7 +460,7 @@ Definition ASP_to_JSON `{Stringifiable Plc, Jsonifiable ASP_ARGS} (t : ASP) : JS
 
 Definition ASP_from_JSON_map `{Stringifiable Plc, Jsonifiable ASP_ARGS}: Map string (JSON -> (Result ASP string)) := 
   [(null_name_constant, constructor_from_JSON STR_ASP (fun _ => res NULL));
-   (* (copy_name_constant, constructor_from_JSON STR_ASP (fun _ => res CPY)); *)
+   (copy_name_constant, constructor_from_JSON STR_ASP (fun _ => res CPY));
    (appr_name_constant, constructor_from_JSON STR_ASP (fun _ => res APPR));
    (aspc_name_constant, constructor_from_JSON STR_ASP 
       (fun ljs =>
@@ -493,6 +493,7 @@ try (unfold ASP_from_JSON, ASP_to_JSON, from_JSON_gen; ff;
   try (unfold aspc_name_constant in *);
   try (unfold appr_name_constant in *);
   try (unfold null_name_constant in *);
+  try (unfold copy_name_constant in *);
   try (unfold sig_name_constant in *);
   try (unfold hsh_name_constant in *);
   try (unfold enc_name_constant in *); ff).
@@ -524,20 +525,21 @@ eapply Build_Jsonifiable with
     end); jsonifiable_hammer.
 Defined.
 
-Fixpoint Term_to_JSON `{Jsonifiable ASP, Jsonifiable ev_path} (t : Term) : JSON := 
+Fixpoint STerm_to_JSON `{Jsonifiable ASP, Jsonifiable ev_path} (t : STerm) : JSON := 
   match t with
-  | asp a => constructor_to_JSON STR_TERM asp_name_constant [(to_JSON a)]
-  | att p t' => constructor_to_JSON STR_TERM att_name_constant 
-      [(JSON_String (to_string p)); (Term_to_JSON t')]
-  | lseq t1 t2 => constructor_to_JSON STR_TERM lseq_name_constant
-      [(Term_to_JSON t1); (Term_to_JSON t2)]
-  | bseq ep t1 t2 => constructor_to_JSON STR_TERM bseq_name_constant
-      [(to_JSON ep); (Term_to_JSON t1); (Term_to_JSON t2)]
-  | bpar ep t1 t2 => constructor_to_JSON STR_TERM bpar_name_constant
-      [(to_JSON ep); (Term_to_JSON t1); (Term_to_JSON t2)]
+  | sasp a => constructor_to_JSON STR_TERM asp_name_constant [(to_JSON a)]
+  | satt p t' => constructor_to_JSON STR_TERM att_name_constant 
+      [(JSON_String (to_string p)); (STerm_to_JSON t')]
+  | slseq t1 t2 => constructor_to_JSON STR_TERM lseq_name_constant
+      [(STerm_to_JSON t1); (STerm_to_JSON t2)]
+  | sbseq ep t1 t2 => constructor_to_JSON STR_TERM bseq_name_constant
+      [(to_JSON ep); (STerm_to_JSON t1); (STerm_to_JSON t2)]
+  | sbpar ep t1 t2 => constructor_to_JSON STR_TERM bpar_name_constant
+      [(to_JSON ep); (STerm_to_JSON t1); (STerm_to_JSON t2)]
+  | sprov t' => constructor_to_JSON STR_TERM prov_name_constant [(STerm_to_JSON t')]
   end.
 
-Fixpoint Term_from_JSON `{Jsonifiable ASP} (js : JSON) : Result Term string :=
+Fixpoint STerm_from_JSON `{Jsonifiable ASP} (js : JSON) : Result STerm string :=
     let type_name := STR_TERM in
     let type_str := type_name ++ type_sep ++ type_string_constant in
     let body_str := type_name ++ type_sep ++ body_string_constant in
@@ -547,12 +549,12 @@ Fixpoint Term_from_JSON `{Jsonifiable ASP} (js : JSON) : Result Term string :=
       then 
         asp_js <- (JSON_get_Object body_str js) ;;
         asp_val <- from_JSON asp_js ;;
-        res (asp asp_val)
+        res (sasp asp_val)
       else
       (* body looked up by key, as in EvidenceT_from_JSON *)
       match js with
       | JSON_Object m =>
-        (fix find_body (m : Map string JSON) : Result Term string :=
+        (fix find_body (m : Map string JSON) : Result STerm string :=
           match m with
           | [] => err (errStr_json_key_not_found body_str js)
           | (k, v) :: rest =>
@@ -562,36 +564,40 @@ Fixpoint Term_from_JSON `{Jsonifiable ASP} (js : JSON) : Result Term string :=
               then match v with
                 | JSON_Array [JSON_String plc; term'] =>
                     plc_val <- from_string plc ;;
-                    term_val <- (Term_from_JSON term') ;;
-                    res (att plc_val term_val)
+                    term_val <- (STerm_from_JSON term') ;;
+                    res (satt plc_val term_val)
                 | _ => err err_str_json_parsing_failure_wrong_number_args
                 end
               else if (String.eqb cons_name lseq_name_constant) 
               then match v with
                 | JSON_Array [ term1; term2 ] =>
-                    term1_val <- (Term_from_JSON term1) ;;
-                    term2_val <- (Term_from_JSON term2) ;;
-                    res (lseq term1_val term2_val)
+                    term1_val <- (STerm_from_JSON term1) ;;
+                    term2_val <- (STerm_from_JSON term2) ;;
+                    res (slseq term1_val term2_val)
                 | _ => err err_str_json_parsing_failure_wrong_number_args
                 end
               else if (String.eqb cons_name bseq_name_constant) 
               then match v with
                 | JSON_Array [ ev; term1; term2 ] =>
                     ep_val <- from_JSON ev ;;
-                    term1_val <- (Term_from_JSON term1) ;;
-                    term2_val <- (Term_from_JSON term2) ;;
-                    res (bseq ep_val term1_val term2_val)
+                    term1_val <- (STerm_from_JSON term1) ;;
+                    term2_val <- (STerm_from_JSON term2) ;;
+                    res (sbseq ep_val term1_val term2_val)
                 | _ => err err_str_json_parsing_failure_wrong_number_args
                 end
               else if (String.eqb cons_name bpar_name_constant) 
               then match v with
                 | JSON_Array [ ev; term1; term2 ] =>
                     ep_val <- from_JSON ev ;;
-                    term1_val <- (Term_from_JSON term1) ;;
-                    term2_val <- (Term_from_JSON term2) ;;
-                    res (bpar ep_val term1_val term2_val)
+                    term1_val <- (STerm_from_JSON term1) ;;
+                    term2_val <- (STerm_from_JSON term2) ;;
+                    res (sbpar ep_val term1_val term2_val)
                 | _ => err err_str_json_parsing_failure_wrong_number_args
                 end
+              else if (String.eqb cons_name prov_name_constant)
+              then (* one argument: the body is the term itself *)
+                term_val <- (STerm_from_JSON v) ;;
+                res (sprov term_val)
               else err err_str_json_invalid_constructor_name
             else find_body rest
           end) m
@@ -601,11 +607,24 @@ Fixpoint Term_from_JSON `{Jsonifiable ASP} (js : JSON) : Result Term string :=
     | err e => err e
     end.
 
-Global Instance Jsonifiable_Term `{Jsonifiable ASP} : Jsonifiable Term. 
-eapply Build_Jsonifiable with (to_JSON := Term_to_JSON) (from_JSON := Term_from_JSON).
+Global Instance Jsonifiable_STerm `{Jsonifiable ASP} : Jsonifiable STerm.
+eapply Build_Jsonifiable with (to_JSON := STerm_to_JSON) (from_JSON := STerm_from_JSON).
 induction a; 
 repeat (ff with u;
 jsonifiable_hammer; repeat (rewrite canonical_jsonification in *); eauto).
+Defined.
+
+(* A core term prints as itself; a decoded term is the elaboration of what was
+   written, so [prov] never reaches the core semantics. *)
+Definition Term_to_JSON `{Jsonifiable ASP} (t : Term) : JSON := STerm_to_JSON (embed t).
+Definition Term_from_JSON `{Jsonifiable ASP} (js : JSON) : Result Term string :=
+  t <- STerm_from_JSON js ;; res (elab t).
+
+Global Instance Jsonifiable_Term `{Jsonifiable ASP} : Jsonifiable Term.
+eapply Build_Jsonifiable with (to_JSON := Term_to_JSON) (from_JSON := Term_from_JSON).
+intros a; unfold Term_from_JSON, Term_to_JSON.
+pose proof (@canonical_jsonification _ Jsonifiable_STerm (embed a)) as Hc; cbn in Hc.
+rewrite Hc; simpl; rewrite elab_embed; reflexivity.
 Defined.
 
 (* Examples: decoding does not depend on key order. The Term example goes
@@ -689,19 +708,26 @@ destruct a; jsonifiable_hammer.
 Defined.
 
 Global Instance Jsonifiable_GlobalContext `{Stringifiable ASP_ID, 
-  Jsonifiable (Map ASP_ID ASP_ID), Jsonifiable ASP_Type_Env} : Jsonifiable GlobalContext. 
+  Jsonifiable (Map ASP_ID ASP_ID), Jsonifiable ASP_Type_Env,
+  Jsonifiable (Map N_ID ASP_ARGS)} : Jsonifiable GlobalContext. 
 eapply Build_Jsonifiable with 
   (to_JSON := (fun g => 
                 JSON_Object [
                   (asp_types_name_constant, to_JSON (asp_types g));
-                  (asp_comps_name_constant, to_JSON (asp_comps g))
+                  (asp_comps_name_constant, to_JSON (asp_comps g));
+                  (nonce_args_name_constant, to_JSON (nonce_args g))
                 ]))
   (from_JSON := (fun j =>
     ats <- (JSON_get_Object asp_types_name_constant j) ;;
     acs <- (JSON_get_Object asp_comps_name_constant j) ;;
     ats <- from_JSON ats ;;
     acs <- from_JSON acs ;;
-    res {| asp_types := ats; asp_comps := acs |}
+    (* absent means no nonce is expected: every session written before this field *)
+    nas <- (match JSON_get_Object nonce_args_name_constant j with
+            | res v => from_JSON v
+            | err _ => res []
+            end) ;;
+    res {| asp_types := ats; asp_comps := acs; nonce_args := nas |}
     )); solve_json.
 Defined.
 

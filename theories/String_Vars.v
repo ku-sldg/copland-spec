@@ -67,6 +67,7 @@ Definition att_name_constant  : string := "att".
 Definition lseq_name_constant : string := "lseq".
 Definition bseq_name_constant : string := "bseq".
 Definition bpar_name_constant : string := "bpar".
+Definition prov_name_constant : string := "prov".
 
 Definition rawev_name_constant : string := "RawEv".
 
@@ -79,6 +80,7 @@ Definition split2_name_constant : string := "split2".
 
 Definition asp_types_name_constant : string := "ASP_Types".
 Definition asp_comps_name_constant : string := "ASP_Comps".
+Definition nonce_args_name_constant : string := "Nonce_Args".
 
 Definition ev_in_sig_name_constant : string := "EvInSig".
 
