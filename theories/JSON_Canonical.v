@@ -2,6 +2,7 @@
    digests are computed over this form, so the same parsed value always
    prints to the same bytes. *)
 From RocqCandy Require Import All.
+From RocqJSON Require Import JSON.
 From Stdlib Require Import Sorting.Permutation Sorting.Sorted.
 From CoplandSpec Require Import Term_Defs_Core.
 
@@ -135,5 +136,10 @@ Proof.
     rewrite map_map.
     eapply map_ext_in; intros; eapply H; assumption.
 Qed.
+
+(* The bytes a prov:input digest is over: one definition for the CVM and the
+   verified tool, so a document digests the same in both. *)
+Definition canonical_string {A} `{Jsonifiable A} (x : A) : string :=
+  to_string (JSON_canonicalize (to_JSON x)).
 
 Close Scope string_scope.
