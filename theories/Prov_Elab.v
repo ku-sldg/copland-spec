@@ -26,10 +26,11 @@ Definition prov_input_params (which : string) : ASP_PARAMS :=
 Definition prov_asp_params (a : ASP_ID) : ASP_PARAMS :=
   asp_paramsC prov_asp_aspid (JSON_Object [(prov_asp_key, JSON_String a)]).
 
-(* The executor measurements, in execution order: its binary, its release,
-   then the four request documents. *)
+(* The request documents a prov:input slot may name, in slot order. *)
 Definition prov_inputs : list string := ["manifest"; "session"; "term"; "evidence"].
 
+(* The executor measurements, in execution order: its binary, its release,
+   then the four request documents. *)
 Definition prov_stack_slots : list ASP_PARAMS :=
   asp_paramsC prov_self_aspid (JSON_Object [])
   :: asp_paramsC prov_version_aspid (JSON_Object [])
